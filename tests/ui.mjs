@@ -53,13 +53,13 @@ const ok = (cond, what) => { if (cond) { passes++; console.log('  ✓', what); }
 
 // The fake Worker. mode: 'ok' | 'denied' | 'expired' | 'down'. Records each catalog request's If-None-Match and answer.
 function fakeWorker(ctx) {
-  const st = { mode: 'ok', calls: [], tag: TAG, saves: [], challenges: new Map(), refuse: null };
+  const st = { mode: 'ok', calls: [], tag: TAG, designer: true, saves: [], challenges: new Map(), refuse: null };
   ctx.route('https://accounts.google.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
   ctx.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
   ctx.route('https://fonts.gstatic.com/**', (r) => r.abort());
   ctx.route(WORKER + '/**', async (route) => {
     const req = route.request(), url = new URL(req.url());
-    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'ETag' };
+    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'ETag, X-Library-Designer', ...(st.designer ? { 'X-Library-Designer': '1' } : {}) };
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'Access-Control-Allow-Headers': 'Authorization, If-None-Match, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, PUT' } });
     const ch = /^\/library\/api\/challenges(?:\/(\w+))?$/.exec(url.pathname);
     if (ch) {
@@ -357,6 +357,15 @@ try {
   ok(true, 'Help: the Challenges ? opens its topic');
   await page.click('#challengesBtn');
   ok(await page.isHidden('#designer'), 'Challenges closes the panel');
+
+  // A tester who isn't a designer browses, with no Challenges button (and no leftover draft opening the panel)
+  st.designer = false;
+  await page.evaluate(() => localStorage.setItem('cyclingLibraryDraft', JSON.stringify({ name: 'x', rules: [{ q: 'x' }], adds: [], removes: [], dirty: true })));
+  await page.reload();
+  await page.waitForSelector('#work:not([hidden])');
+  ok(await page.isHidden('#challengesBtn') && await page.isHidden('#designer') && await count(page) === visible, 'not a designer: browsing only');
+  st.designer = true;
+  await page.evaluate(() => localStorage.removeItem('cyclingLibraryDraft'));
 
   // Expired sign-in
   st.mode = 'expired';

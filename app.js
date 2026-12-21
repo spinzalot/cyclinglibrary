@@ -182,10 +182,10 @@ function render() {
 }
 
 // ---------------- the challenge designer (designer.js) ----------------
-let catalogTag = '', ruleRows = null, rowAt = null;
+let mayDesign = false, catalogTag = '', ruleRows = null, rowAt = null;
 const designer = makeDesigner({
   esc, api: (method, path, body) => auth.api(session, method, path, body), tag: () => catalogTag,
-  signedOut: e => e.status === 401 ? showSignin('Your sign-in expired. Please sign in again; your changes are kept.') : showDenied(e),
+  signedOut: () => showSignin('Your sign-in expired. Please sign in again; your changes are kept.'),
   classes() {
     return ruleRows ||= Array.from({ length: D.n }, (_, i) => ({ id: D.id[i], key: D.key[i], ins: D.insNames[D.ins[i]], types: D.types[i].map(t => D.typeNames[t]),
       rpz: D.rpzList[D.rpz[i]] || null, lang: D.langs[D.lang[i]] || null, min: D.min[i], aired: D.aired[i], purged: D.purged[i] }));
@@ -470,31 +470,30 @@ async function signedIn(sessionPromise) {
   try { start(await sessionPromise); }
   catch (e) { showSignin(e.message); }
 }
-function showDenied(e) {
-  $('deniedName').textContent = e.body.name || 'Your account';
-  $('deniedId').textContent = e.body.riderId || '';
-  $('who').hidden = true; $('challengesBtn').hidden = true;
-  gate('denied');
-}
 async function start(token) {
   session = token;
   gate('loading', 'Checking your sign-in…');
   $('signOutBtn').hidden = false;
   try {
-    const { data, tag } = await auth.catalog(token, m => gate('loading', m));
+    const { data, tag, designer: designs } = await auth.catalog(token, m => gate('loading', m));
     gate('loading', 'Getting the classes ready…');
-    D = unpack(data); catalogTag = tag; ruleRows = rowAt = null;
+    D = unpack(data); catalogTag = tag; ruleRows = rowAt = null; mayDesign = designs;
   } catch (e) {
     if (e.status === 401) return showSignin(e.body?.error === 'SIGNIN_EXPIRED' ? 'Your sign-in expired. Please sign in again.' : '');
-    if (e.status === 403) return showDenied(e);
+    if (e.status === 403) {
+      $('deniedName').textContent = e.body.name || 'Your account';
+      $('deniedId').textContent = e.body.riderId || '';
+      $('who').hidden = true;
+      return gate('denied');
+    }
     return gate('error', e instanceof TypeError ? 'Couldn’t reach the server. Check your connection and try again.' : e.message);
   }
   $('dataStatus').textContent = `${fmt(D.n - D.removed)} classes${D.newest ? ' · newest aired ' + dateFmt.format(new Date(D.newest * 1000)) : ''}`;
   $('emptyState').hidden = true; $('work').hidden = false;
   document.body.classList.remove('gated');
-  $('challengesBtn').hidden = false;
+  $('challengesBtn').hidden = !mayDesign;
   readHash();
-  designer.start();
+  if (mayDesign) designer.start();
   render();
 }
 async function signOut() { designer.forget(); auth.signOut(); location.reload(); }

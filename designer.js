@@ -53,7 +53,7 @@ export function makeDesigner(page) {
     busy = true; draw();
     try { await fn(); }
     catch (e) {
-      if (e.status === 401 || e.status === 403) { busy = false; return page.signedOut(e); }
+      if (e.status === 401) { busy = false; return page.signedOut(); }
       const b = e.body || {};
       note = { bad: true, text: e instanceof TypeError ? 'Couldn’t reach the server. Check your connection and try again.' : e.message,
         ...(b.reload ? { action: 'reload', label: 'Reload' } : b.stale ? { action: 'theirs', label: 'Open the newer one (drops your changes)' } : {}) };

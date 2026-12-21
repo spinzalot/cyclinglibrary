@@ -29,7 +29,9 @@ browser, so browsing sends nothing to the Worker; only the challenge designer do
 The same sign-in as RPZ Challenges: Google or Discord proves who you are to `/rpz/api` `signin`, which returns an RPZ
 session. Discord sends you back to `https://spinzalot.github.io/cyclinglibrary/`, which must be in the Worker's
 `DISCORD_EXTRA_REDIRECT_URIS` and under OAuth2 › Redirects in the Discord app. The Worker lets in only riders in
-`library_admins` (403 shows the rider's name and id to send to Jim).
+`library_admins` (403 shows the rider's name and id to send to Jim). Challenges
+are for designers (`library_admins.designer`): the catalog answer says so in `X-Library-Designer`, and the Worker checks
+every call.
 
 ## The catalog
 

@@ -1,11 +1,11 @@
 // Browser test of the Cycling Library page on a MADE-UP 20,000-class catalog (tests/make-catalog.mjs) with a fake
 // Worker: sign-in states (signed out, not a tester, expired, server down), the catalog cache (a reload sends
 // If-None-Match and gets 304), every filter's matches and counts checked against an independent count in Node, chart
-// taps, the list drawing only the rows on screen, the Peloton link, sort, filters kept in the URL, Help, sign-out;
+// taps, the challenge designer (rules, hand picks, live count, save, conflicts, the kept draft), the list drawing only the rows on screen, the Peloton link, sort, filters kept in the URL, Help, sign-out;
 // then the phone layout (iPhone 13): the Filters sheet, Classes | Charts tabs, no sideways scrolling.
 // Usage: node tests/ui.mjs     Screenshots go to tests/screenshots/ (git-ignored).
 import { createServer } from 'node:http';
-import { readFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, mkdirSync } from 'node:fs';
 import { extname, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -53,22 +53,36 @@ const ok = (cond, what) => { if (cond) { passes++; console.log('  ✓', what); }
 
 // The fake Worker. mode: 'ok' | 'denied' | 'expired' | 'down'. Records each catalog request's If-None-Match and answer.
 function fakeWorker(ctx) {
-  const st = { mode: 'ok', calls: [] };
+  const st = { mode: 'ok', calls: [], tag: TAG, saves: [], challenges: new Map(), refuse: null };
   ctx.route('https://accounts.google.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
   ctx.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
   ctx.route('https://fonts.gstatic.com/**', (r) => r.abort());
   ctx.route(WORKER + '/**', async (route) => {
     const req = route.request(), url = new URL(req.url());
     const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'ETag' };
-    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'Access-Control-Allow-Headers': 'Authorization, If-None-Match' } });
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'Access-Control-Allow-Headers': 'Authorization, If-None-Match, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, PUT' } });
+    const ch = /^\/library\/api\/challenges(?:\/(\w+))?$/.exec(url.pathname);
+    if (ch) {
+      const json = (status, o) => route.fulfill({ status, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify(o) });
+      if (st.mode === 'expired') return json(401, { ok: false, error: 'SIGNIN_EXPIRED' });
+      if (req.method() === 'GET' && !ch[1]) return json(200, { ok: true, challenges: [...st.challenges.values()].map(({ definition, ...c }) => c) });
+      if (req.method() === 'GET') return json(200, { ok: true, challenge: st.challenges.get(ch[1]) });
+      if (st.refuse) return json(409, { ok: false, ...st.refuse });
+      const b = req.postDataJSON(), id = ch[1] || 'c' + String(st.saves.length).padStart(12, '0'), was = st.challenges.get(id);
+      st.saves.push({ method: req.method(), id, ...b });
+      const gone = new Set(CAT.rows.filter((r) => r[F.purged]).map((r) => r[F.id]));
+      const c = { id, name: b.name, version: (was?.version || 0) + 1, classCount: b.ids.filter((x) => !gone.has(x)).length, savedName: 'Test Rider', savedAt: '2026-12-21T20:00:00.000Z', definition: b.definition };
+      st.challenges.set(id, c);
+      return json(200, { ok: true, challenge: c });
+    }
     if (url.pathname !== '/library/api/catalog') return route.fulfill({ status: 404, headers: cors, body: '{"ok":false,"error":"Unknown request."}' });
     const inm = req.headers()['if-none-match'] || null, auth = req.headers().authorization || '';
     const answer = (status, body, extra = {}) => { st.calls.push({ inm, status }); return route.fulfill({ status, headers: { ...cors, 'Content-Type': 'application/json', ...extra }, body }); };
     if (st.mode === 'down') return answer(503, '{"ok":false,"error":"The class data is being updated. Try again in a minute."}');
     if (st.mode === 'expired' || auth !== 'Bearer ' + TOKEN) return answer(401, '{"ok":false,"error":"SIGNIN_EXPIRED"}');
     if (st.mode === 'denied') return answer(403, '{"ok":false,"error":"The Cycling Library is open to its testers only for now.","riderId":"rider-1","name":"Test Rider"}');
-    if (inm === TAG) return answer(304, '', { ETag: TAG });
-    return answer(200, CAT_JSON, { ETag: TAG, 'Cache-Control': 'private, no-cache' });
+    if (inm === st.tag) return answer(304, '', { ETag: st.tag });
+    return answer(200, CAT_JSON, { ETag: st.tag, 'Cache-Control': 'private, no-cache' });
   });
   return st;
 }
@@ -78,6 +92,15 @@ const optCount = async (page, f, label) => {
   return Number((await b.locator('.n').textContent()).replace(/,/g, ''));
 };
 const clickOpt = (page, f, label) => page.locator(`#filters .opt[data-f="${f}"]`, { has: page.locator('.ol', { hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) }).click();
+
+// Every ?v= names the same release, so a browser never mixes an old file with a new one.
+const versions = ['index.html', 'app.js', 'designer.js'].flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/\?v=([\d.-]+\d)/g)].map((m) => m[1]));
+const pageVersion = /PAGE_VERSION = '([^']+)'/.exec(readFileSync(join(root, 'app.js'), 'utf8'))[1];
+ok(versions.length === 5 && versions.every((v) => v === pageVersion), `every ?v= is the page version (${pageVersion})`);
+// The rules file is shared with rpz-worker (its loader works challenges out with it): the copies must be the same.
+const shared = join(root, '../rpz-worker/scripts/lib/challenge-rules.mjs');
+if (existsSync(shared)) ok(readFileSync(shared, 'utf8') === readFileSync(join(root, 'challenge-rules.js'), 'utf8'), 'challenge-rules.js is the same as rpz-worker\'s');
+else console.log('  - challenge-rules.js not compared: rpz-worker is not beside this repo');
 
 const browser = await chromium.launch();
 try {
@@ -235,6 +258,106 @@ try {
   ok((await page.textContent('#helpBody .pagever')).includes('Page version'), 'Help: shows the page version');
   await page.click('#helpClose');
 
+  // ---- the challenge designer ----
+  await page.click('#clearAll2');
+  await page.selectOption('#sort', 'new');
+  const num = async (sel) => Number((await page.textContent(sel)).replace(/,/g, ''));
+  const setLen = async (id, v) => { await page.fill('#' + id, v); await page.dispatchEvent('#' + id, 'change'); };
+  await setLen('minLen', '60');
+  ok(await count(page) === expected().filter((r) => r[F.durS] >= 3600).length && (await page.textContent('#active')).includes('60 min or longer'), 'length: at least 60 minutes');
+  await setLen('maxLen', '75');
+  ok(await count(page) === expected({ len: [60, 75] }).length && (await page.evaluate(() => location.hash)).includes('minLen=60&maxLen=75'), 'length: 60 to 75, kept in the address');
+  await page.click('#clearAll2');
+  ok((await page.inputValue('#minLen')) === '' && await count(page) === visible, 'Clear all clears the length limits');
+
+  ok(await page.locator('#list .pick').count() === 0, 'no add buttons while just browsing');
+  await page.click('#challengesBtn');
+  await page.waitForFunction(() => document.getElementById('dItems').textContent.includes('No challenges yet'));
+  await page.click('#dNew');
+  await page.fill('#dName', '60+ min PZ');
+  ok(await page.isDisabled('#dAdd') && await num('#dCount') === 0, 'a new challenge is empty; no rule without filters');
+  // Rule 1: PZ and PZ Endurance, 60 or longer. Rule 2: one instructor, 60 or longer.
+  const insC = CAT.instructors[4];
+  const long = (r) => r[F.durS] >= 3600, rule1 = (r) => ['PZ', 'PZE'].includes(r[F.rpzType]) && long(r), rule2 = (r) => CAT.instructors[r[F.instructor]] === insC && long(r);
+  const all = CAT.rows, alive = (f) => all.filter((r) => f(r) && !r[F.purged]).length;
+  await clickOpt(page, 'rpz', 'Power Zone'); await clickOpt(page, 'rpz', 'PZ Endurance'); await setLen('minLen', '60');
+  ok((await page.textContent('#dHint')).includes(alive(rule1).toLocaleString('en-US') + ' more'), 'says how many classes the filters would bring in');
+  await page.click('#dAdd');
+  ok(await num('#dCount') === alive(rule1) && await count(page) === alive(rule1), `rule 1: ${alive(rule1)} classes, live; the list shows the challenge`);
+  ok((await page.textContent('#dRules .rw')) === 'Power Zone or PZ Endurance · 60 min or longer' && await page.locator('#active .chip').count() === 0, 'the rule in words; the filters are cleared');
+  await clickOpt(page, 'ins', insC); await setLen('minLen', '60');
+  await page.click('#dAdd');
+  const either = (r) => rule1(r) || rule2(r);
+  ok(await num('#dCount') === alive(either), 'two rules: classes matching either, each once');
+  ok((await page.locator('#dRules .rule').first().textContent()).includes(`${alive(rule1)} classes`), 'each rule shows its own count, on the same terms as the total');
+  await page.screenshot({ path: join(shots, 'desktop-designer.png') });
+  // By hand: take the first one out, add one that no rule matches.
+  const outRow = all.find((r) => either(r) && !r[F.purged]);
+  await page.locator('#list .pick').first().click();
+  ok(await num('#dCount') === alive(either) - 1 && (await page.textContent('#dParts')).includes('1 removed by hand'), 'taking a class out by hand');
+  await page.click('#dScope [data-scope="all"]');
+  await clickOpt(page, 'type', 'Climb'); await setLen('maxLen', '45');
+  const inRow = expected({ type: ['Climb'] }).find((r) => r[F.durS] <= 2700 && !either(r));
+  await page.locator('#list .pick', { hasText: '+ Add' }).first().click();
+  ok(await num('#dCount') === alive(either) && (await page.textContent('#dParts')).includes('1 added by hand'), 'adding one by hand, straight after typing a length (the click is not lost)');
+  await page.click('#clearAll2');
+  await page.click('#dScope [data-scope="hand"]');
+  ok(await count(page) === 2 && await page.locator('#list .pick', { hasText: 'Removed' }).count() === 1 && await page.locator('#list .pick', { hasText: 'Added' }).count() === 1, 'By hand: both, each marked');
+  // Undo and redo a hand pick
+  await page.locator('#list .pick', { hasText: 'Removed' }).click();
+  ok(await num('#dCount') === alive(either) + 1 && await count(page) === 1, 'putting it back undoes the removal');
+  await page.click('#dScope [data-scope="in"]');
+  await page.locator('#list .pick', { hasText: '✓ In' }).first().click();
+  // The draft survives a reload; nothing was saved yet
+  await page.reload();
+  await page.waitForSelector('#dEdit:not([hidden])');
+  ok(st.saves.length === 0 && (await page.inputValue('#dName')) === '60+ min PZ' && await num('#dCount') === alive(either) && (await page.textContent('#dNote')).includes('back'), 'a reload keeps the unsaved challenge');
+  // Save
+  await page.click('#dSave');
+  await page.waitForFunction(() => document.getElementById('dNote').textContent.startsWith('Saved'));
+  const sent = st.saves[0], want = new Set(all.filter(either).map((r) => r[F.id])); want.delete(outRow[F.id]); want.add(inRow[F.id]);
+  ok(sent.method === 'POST' && sent.tag === TAG && sent.ids.length === want.size && sent.ids.every((x) => want.has(x)), `save sends exactly the challenge's ${want.size} classes (removed ones too) and the catalog's tag`);
+  ok(JSON.stringify(sent.definition) === JSON.stringify({ v: 1, rules: [{ rpz: ['PZ', 'PZE'], minLen: 60 }, { ins: [insC], minLen: 60 }], adds: [inRow[F.id]], removes: [outRow[F.id]] }), 'save sends the definition');
+  ok(await page.isDisabled('#dSave') && !(await page.evaluate(() => localStorage.getItem('cyclingLibraryDraft'))), 'saved: nothing left to save, no draft kept');
+  // Edit a rule, then save over it
+  await page.locator('#dRules [data-d="edit"]').nth(1).click();
+  ok((await page.inputValue('#minLen')) === '60' && (await page.textContent('#active')).includes(insC) && (await page.textContent('#dAdd')).includes('Update rule 2'), 'Edit puts the rule\'s filters back');
+  await setLen('minLen', '90');
+  await page.click('#dAdd');
+  const edited = (r) => rule1(r) || (CAT.instructors[r[F.instructor]] === insC && r[F.durS] >= 5400);
+  ok(await num('#dCount') === alive(edited) && await page.locator('#dRules .rule').count() === 2, 'Update rule changes that rule only');
+  st.refuse = { error: 'Blake saved a newer version of this challenge. Open it again to see it.', stale: true };
+  await page.click('#dSave');
+  await page.waitForSelector('#dNote.bad [data-d="theirs"]');
+  ok(await num('#dCount') === alive(edited) && !(await page.isDisabled('#dSave')), 'someone saved first: told so, the changes kept');
+  st.refuse = { error: 'The class library was updated since this page loaded.', reload: true };
+  await page.click('#dSave');
+  await page.waitForSelector('#dNote.bad [data-d="reload"]');
+  st.refuse = null; st.tag = '"lib-test0002"';
+  await page.click('#dNote [data-d="reload"]');
+  await page.waitForFunction(() => document.getElementById('dNote').textContent.includes('back'));
+  await page.click('#dSave');
+  await page.waitForFunction(() => document.getElementById('dNote').textContent.startsWith('Saved'));
+  ok(st.saves[1].method === 'PUT' && st.saves[1].baseVersion === 1 && st.saves[1].tag === '"lib-test0002"', 'new class data: Reload keeps the changes and saves with the new tag');
+  // Back to the list, open it again, remove a rule, discard
+  await page.click('#dClose');
+  await page.waitForSelector('#dItems .ditem');
+  ok((await page.textContent('#dItems .ditem')).includes(`60+ min PZ${alive(edited).toLocaleString('en-US')} classes`) && await count(page) === visible, 'the list shows it with its count; browsing is back to every class');
+  await page.click('#dItems .ditem');
+  await page.waitForSelector('#dRules .rule');
+  ok(await num('#dCount') === alive(edited) && await page.isHidden('#dNote'), 'opened again: the same count');
+  await page.locator('#dRules [data-d="drop"]').first().click();
+  ok(await page.locator('#dRules .rule').count() === 1 && (await page.textContent('#dClose')) === 'Discard changes', 'Remove takes a rule away');
+  page.once('dialog', (d) => d.accept());
+  await page.click('#dClose');
+  ok(await page.isVisible('#dItems') && !(await page.evaluate(() => localStorage.getItem('cyclingLibraryDraft'))) && st.saves.length === 2, 'Discard drops the changes, saving nothing');
+  await page.click('#dList .hq');
+  await page.waitForSelector('#helpView[open] #h-challenges[open]');
+  await page.click('#helpClose');
+  ok(true, 'Help: the Challenges ? opens its topic');
+  await page.click('#challengesBtn');
+  ok(await page.isHidden('#designer'), 'Challenges closes the panel');
+
   // Expired sign-in
   st.mode = 'expired';
   await page.reload();
@@ -282,6 +405,26 @@ try {
     ok(await count(p) === expected({ ins: [ins], from: '2025-01-01', to: '2025-12-31' }).length, 'tapping a year column filters');
     await p.tap('#tabList');
     ok(await p.isVisible('#list .row') && !(await p.isVisible('#chIns')), 'Classes tab: the list again');
+    await p.tap('#challengesBtn');
+    await p.tap('#dNew');
+    await p.fill('#dName', 'Phone challenge');
+    await p.tap('#dAdd');
+    await p.locator('#list .pick').first().scrollIntoViewIfNeeded();
+    const had = Number((await p.textContent('#dCount')).replace(/,/g, ''));
+    await p.locator('#list .pick', { hasText: '✓ In' }).first().tap();
+    ok(had === expected({ ins: [ins], from: '2025-01-01', to: '2025-12-31' }).length && Number((await p.textContent('#dCount')).replace(/,/g, '')) === had - 1, 'designer: filters become a rule; a tap takes a class out');
+    ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'designer: no sideways scrolling');
+    const tops = await p.evaluate(() => ['challengesBtn', 'signOutBtn'].map((x) => document.getElementById(x).getBoundingClientRect().top));
+    ok(tops[0] === tops[1], 'header: the buttons stay on one line' + (tops[0] === tops[1] ? '' : ' ' + await p.evaluate(() => [...document.querySelectorAll('header > *')].map((x) => (x.id || x.className || x.tagName) + ' ' + Math.round(x.getBoundingClientRect().width)).join(', '))));
+    await p.locator('#listWrap').evaluate((x) => scrollTo(0, x.getBoundingClientRect().top + scrollY + 900));
+    await p.waitForTimeout(150);
+    const mini = await p.locator('#dMini').boundingBox();
+    ok(mini.y >= 0 && mini.y < 40 && (await p.textContent('#dMini')) === `Challenge: ${had - 1} classes`, 'designer: the count stays in view down the list');
+    await p.screenshot({ path: join(shots, `phone-${scheme}-picking.png`) });
+    const box = await p.locator('#list .pick').first().boundingBox();
+    ok(box.height >= 40 && box.width >= 80, `designer: the add button is big enough to tap (${Math.round(box.width)}×${Math.round(box.height)})`);
+    await p.evaluate(() => scrollTo(0, 0));
+    await p.screenshot({ path: join(shots, `phone-${scheme}-designer.png`) });
     ok(!perr.length, 'no page errors' + (perr.length ? ': ' + perr.join('; ') : ''));
     await pctx.close();
   }

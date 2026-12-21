@@ -83,7 +83,7 @@ export async function catalog(token, onProgress = () => {}) {
   onProgress(tag ? 'Checking for newer class data…' : 'Downloading the class library…');
   const res = await fetch(LIBRARY_API + '/catalog', { headers: { Authorization: 'Bearer ' + token, ...(tag ? { 'If-None-Match': tag } : {}) } });
   if (res.status === 401) saveToken(null);
-  if (res.status === 304 && saved) return { data: await saved.json(), fromCache: true };
+  if (res.status === 304 && saved) return { data: await saved.json(), tag, fromCache: true };
   if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})));
   if (tag) onProgress('Downloading newer class data…');
   const text = await res.text();
@@ -95,5 +95,15 @@ export async function catalog(token, onProgress = () => {}) {
       }));
     } catch (e) { /* storage full: next visit downloads again */ }
   }
-  return { data, fromCache: false };
+  return { data, tag: res.headers.get('ETag') || '', fromCache: false };
+}
+
+// One call to the library's other routes (challenges); the answer's JSON, or an ApiError.
+export async function api(token, method, path, body) {
+  const res = await fetch(LIBRARY_API + path, { method, headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}) });
+  if (res.status === 401) saveToken(null);
+  const j = await res.json().catch(() => ({}));
+  if (!j.ok) throw new ApiError(res.status, j);
+  return j;
 }

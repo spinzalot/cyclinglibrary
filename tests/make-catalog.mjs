@@ -34,7 +34,8 @@ export function makeCatalog({ classes = 20000, seed = 3 } = {}) {
     const title = `${min} min ${kind}${lang === 1 ? ' für Ausdauer' : lang === 2 ? ' de Montaña' : rnd() < 0.04 ? ': Fan Favorites' : ''}`;
     const tys = [...new Set(ktypes)].map((t) => types.indexOf(t)).sort((a, b) => a - b);
     const diff = rnd() < 0.05 ? null : Math.round((3 + rnd() * 6.5) * 100) / 100;
-    rows.push([hex(), title, Math.floor(rnd() * instructors.length), aired, min * 60, tys, rpz, lang, diff, 60, rnd() < 0.7 ? 1 : 0,
+    rows.push([n.toString(16).padStart(8, '0') + hex().slice(8), title,   // the generator repeats, so the number keeps ids unique
+      Math.floor(rnd() * instructors.length), aired, min * 60, tys, rpz, lang, diff, 60, rnd() < 0.7 ? 1 : 0,
       n < 40 ? 1 : 0, n % 97 === 50 ? 1 : 0]);
   }
   rows.sort((a, b) => b[3] - a[3]);

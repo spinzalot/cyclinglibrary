@@ -1,11 +1,11 @@
 # Cycling Library
 
-Every Peloton cycling class, to browse and filter (FEATURES 21b in rpz-worker). Page:
+Every Peloton cycling class, to browse and filter, and to build challenges from (FEATURES 21b, 21c in rpz-worker). Page:
 **https://spinzalot.github.io/cyclinglibrary/**
 
 The page is static, with no build step: GitHub Pages serves the files as they are. The class data comes from the
 `library` module of rpz-worker (`GET /library/api/catalog`) after sign-in; filtering, counting and charts run in the
-browser, so browsing sends nothing to the Worker. Docs: rpz-worker `docs/library/LIBRARY.md`.
+browser, so browsing sends nothing to the Worker; only the challenge designer does. Docs: rpz-worker `docs/library/LIBRARY.md`.
 
 **No class data, database copies or secrets in this repo.** `.gitignore` keeps `.local/`, `catalog*.json` and
 `library-classes*.json` out.
@@ -16,7 +16,9 @@ browser, so browsing sends nothing to the Worker. Docs: rpz-worker `docs/library
 |:-|:-|
 | `index.html` | The page's markup |
 | `styles.css` | Styles (the RPZ Planner's colors and fonts, light and dark; phone layout at 820px and under) |
-| `app.js` | The page: unpacks the catalog into one array per field, filters and counts in one pass, charts, the class list (only rows on screen are drawn), filters kept in the URL's `#`, Help. Bump `PAGE_VERSION` and the `?v=` on `app.js` and `styles.css` in index.html together on each release |
+| `app.js` | The page: unpacks the catalog into one array per field, filters and counts in one pass, charts, the class list (only rows on screen are drawn), filters kept in the URL's `#`, Help. Bump `PAGE_VERSION` and every `?v=` (index.html, the imports in app.js and designer.js) together on each release; the tests check |
+| `designer.js` | The Challenges panel: rules made from the page's filters, classes added or taken out by hand, the live count, save, the unsaved draft (localStorage `cyclingLibraryDraft`) |
+| `challenge-rules.js` | What a challenge is and which classes are in it. **A copy of rpz-worker's `scripts/lib/challenge-rules.mjs`: change both together** |
 | `auth.js` | Sign-in (Google or Discord, through rpz-worker; the shared `rpzToken`, so one sign-in covers RPZ Challenges, the Planner and this page) and the catalog's browser cache (Cache Storage, under its ETag, revalidated with `If-None-Match`) |
 | `help.html` | Help topics (ids `h-…`), shown in the in-page Help screen by the ? buttons; also opens on its own |
 | `favicon.svg`, `apple-touch-icon.png` | Tab and home-screen icon |
@@ -35,6 +37,12 @@ session. Discord sends you back to `https://spinzalot.github.io/cyclinglibrary/`
 row's columns (`id, title, instructor, aired, durS, types, rpzType, lang, difficulty, pedStart, hasTargets, addedOn,
 purged`); instructor, lang and addedOn are indexes into their lists, types an array of indexes. Built by rpz-worker's
 `scripts/lib/library-rows.mjs` `buildCatalog()`. About 2 MB (650 KB gzipped) for 21k classes.
+
+## Challenges
+
+`GET /library/api/challenges` (list), `GET …/:id`, `POST …` and `PUT …/:id`. A save sends the definition, the ids of the
+classes it gives and the catalog's ETag; the Worker refuses it when the class data or the challenge has changed since.
+The weekly refresh works the rules out again. Format, routes and limits: rpz-worker `docs/library/LIBRARY.md` section 9.
 
 ## Tests
 

@@ -1,9 +1,10 @@
 // The Cycling Library browser (rpz-worker docs/library/LIBRARY.md, FEATURES 21b). Signs in, gets the catalog
 // (auth.js keeps it in Cache Storage under its ETag), unpacks it into one array per field, then filters, counts and
 // draws in the browser: nothing is sent to the Worker while browsing.
-import * as auth from './auth.js';
+import * as auth from './auth.js?v=2026-12-21.2';
+import { makeDesigner } from './designer.js?v=2026-12-21.2';
 
-export const PAGE_VERSION = '2026-12-21.1';   // change with the ?v= on app.js and styles.css in index.html
+export const PAGE_VERSION = '2026-12-21.2';   // change with every ?v= (index.html, the imports here and in designer.js)
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = n => n.toLocaleString('en-US');
@@ -69,15 +70,17 @@ export function unpack(c) {
 // ---------------- filters (kept in the URL after #, so a view can be bookmarked or shared) ----------------
 // Within one filter, any chosen value matches (Denis OR Matt); across filters, all must match (Denis AND 45 min).
 // Values are kept by name, not index, so a link still works after a refresh adds an instructor.
-const F = { ins: new Set(), type: new Set(), rpz: new Set(), len: new Set(), lang: new Set(), from: '', to: '', q: '', removed: false, sort: 'new' };
+const F = { ins: new Set(), type: new Set(), rpz: new Set(), len: new Set(), lang: new Set(), minLen: '', maxLen: '', from: '', to: '', q: '', removed: false, sort: 'new' };
 const FACETS = ['ins', 'type', 'rpz', 'len', 'lang'];
 const SORTS = ['new', 'old', 'long', 'short', 'hard', 'easy', 'ins', 'title'];
 
+const minutesIn = v => /^\d{1,3}$/.test(v || '') && +v >= 1 && +v <= 600 ? +v : '';   // a length typed or in the address, else ''
 function readHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   for (const f of FACETS) F[f] = new Set((p.get(f) || '').split('|').filter(Boolean));
   F.from = /^\d{4}-\d\d-\d\d$/.test(p.get('from') || '') ? p.get('from') : '';
   F.to = /^\d{4}-\d\d-\d\d$/.test(p.get('to') || '') ? p.get('to') : '';
+  for (const k of ['minLen', 'maxLen']) F[k] = minutesIn(p.get(k));
   F.q = (p.get('q') || '').slice(0, 100);
   F.removed = p.get('removed') === '1';
   F.sort = SORTS.includes(p.get('sort')) ? p.get('sort') : 'new';
@@ -85,6 +88,7 @@ function readHash() {
 function writeHash() {
   const p = new URLSearchParams();
   for (const f of FACETS) if (F[f].size) p.set(f, [...F[f]].join('|'));
+  for (const k of ['minLen', 'maxLen']) if (F[k]) p.set(k, F[k]);
   if (F.from) p.set('from', F.from);
   if (F.to) p.set('to', F.to);
   if (F.q.trim()) p.set('q', F.q.trim());
@@ -119,7 +123,8 @@ export function run() {
   const words = fold(F.q).split(/\s+/).filter(Boolean);
   const matched = new Int32Array(n); let k = 0, removedHere = 0;
   const yearOf = D.year, years = new Uint32Array(D.yearCount);
-  const { ins, types, rpz, len, lang, aired, purged, key } = D;
+  const { ins, types, rpz, len, lang, aired, purged, key, min } = D;
+  const lo = F.minLen || 0, hi = F.maxLen || Infinity, only = designer.mask();
   const add = (which, i) => {
     if (which === 0) counts.ins[ins[i]]++;
     else if (which === 1) { for (const t of types[i]) counts.type[t]++; }
@@ -128,6 +133,7 @@ export function run() {
     else counts.lang[lang[i]]++;
   };
   rows: for (let i = 0; i < n; i++) {
+    if (min[i] < lo || min[i] > hi || (only && !only[i])) continue;
     for (const w of words) if (!key[i].includes(w)) continue rows;
     const dated = aired[i] >= from && aired[i] < to;
     if (purged[i] && !F.removed) { if (dated) removedHere++; continue; }
@@ -172,7 +178,39 @@ function render() {
   renderActive();
   renderCharts();
   renderList(true);
+  designer.draw();
 }
+
+// ---------------- the challenge designer (designer.js) ----------------
+let catalogTag = '', ruleRows = null, rowAt = null;
+const designer = makeDesigner({
+  esc, api: (method, path, body) => auth.api(session, method, path, body), tag: () => catalogTag,
+  signedOut: e => e.status === 401 ? showSignin('Your sign-in expired. Please sign in again; your changes are kept.') : showDenied(e),
+  classes() {
+    return ruleRows ||= Array.from({ length: D.n }, (_, i) => ({ id: D.id[i], key: D.key[i], ins: D.insNames[D.ins[i]], types: D.types[i].map(t => D.typeNames[t]),
+      rpz: D.rpzList[D.rpz[i]] || null, lang: D.langs[D.lang[i]] || null, min: D.min[i], aired: D.aired[i], purged: D.purged[i] }));
+  },
+  index: id => (rowAt ||= new Map(D.id.map((x, i) => [x, i]))).get(id),
+  getFilters() {
+    const r = {};
+    for (const f of FACETS) if (F[f].size) r[f] = f === 'len' ? [...F.len].map(Number) : [...F[f]];
+    for (const k of ['minLen', 'maxLen', 'from', 'to']) if (F[k]) r[k] = F[k];
+    if (F.q.trim()) r.q = F.q.trim();
+    return r;
+  },
+  setFilters(r) {
+    resetFilters();
+    for (const f of FACETS) F[f] = new Set((r?.[f] || []).map(String));
+    for (const k of ['minLen', 'maxLen', 'from', 'to', 'q']) F[k] = r?.[k] || '';
+    $('q').value = F.q;
+  },
+  words(r) {
+    const each = (k, f) => (r[k] ? [r[k].map(f).join(' or ')] : []);
+    return [...each('ins', v => v), ...each('type', v => v), ...each('rpz', NAMES.rpz), ...each('len', NAMES.len), ...(r.minLen || r.maxLen ? [lengthRange(r)] : []),
+      ...each('lang', NAMES.lang), ...(r.from || r.to ? [dateRange(r)] : []), ...(r.q ? [`title has “${r.q}”`] : [])];
+  },
+  render,
+});
 
 function optBtn(f, i, label, n, on) {
   return `<button type="button" class="opt${n ? '' : ' zero'}" data-f="${f}" data-v="${i}" aria-pressed="${on}"><span class="ol">${esc(label)}</span><span class="n num">${fmt(n)}</span></button>`;
@@ -189,13 +227,14 @@ function renderFilters() {
   $('fRpz').innerHTML = facetHtml('rpz', i => RPZ_NAME[D.rpzList[i]] || D.rpzList[i], [...D.rpzList.keys()]);
   $('fLen').innerHTML = facetHtml('len', i => String(D.lens[i]), [...D.lens.keys()]);
   $('fLang').innerHTML = facetHtml('lang', i => LANG_NAME(D.langs[i]), [...D.langs.keys()]);
+  for (const k of ['minLen', 'maxLen']) if (document.activeElement !== $(k)) $(k).value = F[k];
   $('from').value = F.from; $('to').value = F.to;
   $('removed').checked = F.removed;
   $('removedN').textContent = D.removed ? `(${fmt(F.removed ? D.removed : R.removedHere)})` : '';
   $('removed').closest('label').hidden = !D.removed;
   const sel = f => F[f].size ? `· ${F[f].size}` : '';
   $('selIns').textContent = sel('ins'); $('selType').textContent = sel('type'); $('selRpz').textContent = sel('rpz');
-  $('selLen').textContent = sel('len'); $('selLang').textContent = sel('lang');
+  $('selLen').textContent = sel('len') || (F.minLen || F.maxLen ? '· on' : ''); $('selLang').textContent = sel('lang');
   $('selAired').textContent = F.from || F.to ? '· on' : '';
   const y = new Date().getFullYear();
   $('quickDates').innerHTML = [[`${y}`, `${y}-01-01`, ''], [`${y - 1}`, `${y - 1}-01-01`, `${y - 1}-12-31`], ['Last 12 months', isoDay(Date.now() - 365 * 864e5), ''], ['Since 2024', '2024-01-01', '']]
@@ -209,13 +248,15 @@ function renderFilters() {
   if (document.activeElement !== $('q')) $('q').value = F.q;
 }
 const isoDay = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const activeCount = () => FACETS.reduce((a, f) => a + F[f].size, 0) + (F.from || F.to ? 1 : 0) + (F.q.trim() ? 1 : 0) + (F.removed ? 1 : 0);
+const activeCount = () => FACETS.reduce((a, f) => a + F[f].size, 0) + (F.minLen || F.maxLen ? 1 : 0) + (F.from || F.to ? 1 : 0) + (F.q.trim() ? 1 : 0) + (F.removed ? 1 : 0);
 
+const NAMES = { ins: v => v, type: v => v, rpz: v => RPZ_NAME[v === 'none' ? '' : v] || v, len: v => v + ' min', lang: v => LANG_NAME(v === 'unknown' ? '' : v) };
+const lengthRange = r => r.minLen && r.maxLen ? `${r.minLen}–${r.maxLen} min` : r.minLen ? `${r.minLen} min or longer` : `${r.maxLen} min or shorter`;
 function renderActive() {
-  const chips = [];
-  const label = { ins: v => v, type: v => v, rpz: v => RPZ_NAME[v === 'none' ? '' : v] || v, len: v => v + ' min', lang: v => LANG_NAME(v === 'unknown' ? '' : v) };
+  const chips = [], label = NAMES;
   for (const f of FACETS) for (const v of F[f]) chips.push(`<button type="button" class="chip" data-f="${f}" data-name="${esc(v)}" aria-label="Remove ${esc(label[f](v))}">${esc(label[f](v))} <span aria-hidden="true">✕</span></button>`);
-  if (F.from || F.to) chips.push(`<button type="button" class="chip" data-f="aired" aria-label="Remove the aired dates">${esc(dateRange())} <span aria-hidden="true">✕</span></button>`);
+  if (F.minLen || F.maxLen) chips.push(`<button type="button" class="chip" data-f="range" aria-label="Remove the length limits">${esc(lengthRange(F))} <span aria-hidden="true">✕</span></button>`);
+  if (F.from || F.to) chips.push(`<button type="button" class="chip" data-f="aired" aria-label="Remove the aired dates">${esc(dateRange(F))} <span aria-hidden="true">✕</span></button>`);
   if (F.q.trim()) chips.push(`<button type="button" class="chip" data-f="q" aria-label="Remove the title search">“${esc(F.q.trim())}” <span aria-hidden="true">✕</span></button>`);
   if (F.removed) chips.push(`<button type="button" class="chip" data-f="removed" aria-label="Hide removed classes">With removed classes <span aria-hidden="true">✕</span></button>`);
   if (chips.length > 1) chips.push('<button type="button" class="linkbtn" id="clearAll">Clear all</button>');
@@ -223,7 +264,7 @@ function renderActive() {
   $('active').hidden = !chips.length;
 }
 const shortDate = s => new Date(dayStart(s) * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-const dateRange = () => F.from && F.to ? `${shortDate(F.from)} – ${shortDate(F.to)}` : F.from ? `Since ${shortDate(F.from)}` : `Until ${shortDate(F.to)}`;
+const dateRange = r => r.from && r.to ? `${shortDate(r.from)} – ${shortDate(r.to)}` : r.from ? `Since ${shortDate(r.from)}` : `Until ${shortDate(r.to)}`;
 
 // ---------------- charts (the dataviz skill: one series each, so one color and no legend; values at the bar's
 // tip; the bar is the tap target and filters by its value; every number is also in the Filters lists) ----------------
@@ -298,6 +339,7 @@ function rowHtml(i, j) {
   return `<div class="row${D.purged[i] ? ' gone' : ''}" role="listitem" style="top:${j * rowH}px">
     <a class="t" href="${PELOTON(D.id[i])}" target="_blank" rel="noopener">${esc(D.title[i])}</a>
     <div class="m"><b>${esc(D.insNames[D.ins[i]])}</b><span>${dateFmt.format(new Date(D.aired[i] * 1000))}</span><span class="num">${D.min[i]} min</span>${rpz ? `<span class="pill">${esc(rpz)}</span>` : ''}${D.purged[i] ? '<span class="pill gone">Removed</span>' : ''}</div>
+    ${designer.pick(i, D.id[i], D.title[i])}
     <div class="m s">${types ? `<span>${esc(types)}</span>` : ''}${lang && lang !== 'english' ? `<span>${esc(LANG_NAME(lang))}</span>` : ''}${diff}</div>
   </div>`;
 }
@@ -311,11 +353,11 @@ function toggle(f, name) {
   F[f].has(name) ? F[f].delete(name) : F[f].add(name);
   render();
 }
-function clearAll() {
+function resetFilters() {
   for (const f of FACETS) F[f].clear();
-  F.from = F.to = F.q = ''; F.removed = false; $('q').value = ''; $('insFind').value = '';
-  render();
+  F.from = F.to = F.q = F.minLen = F.maxLen = ''; F.removed = false; $('q').value = ''; $('insFind').value = '';
 }
+function clearAll() { resetFilters(); render(); }
 $('filters').addEventListener('click', e => {
   const b = e.target.closest('button.opt');
   if (!b) return;
@@ -331,6 +373,7 @@ $('active').addEventListener('click', e => {
   const b = e.target.closest('.chip'); if (!b) return;
   const f = b.dataset.f;
   if (f === 'aired') F.from = F.to = '';
+  else if (f === 'range') F.minLen = F.maxLen = '';
   else if (f === 'q') { F.q = ''; $('q').value = ''; }
   else if (f === 'removed') F.removed = false;
   else F[f].delete(b.dataset.name);
@@ -351,6 +394,14 @@ let qTimer = 0;
 $('q').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(() => { F.q = $('q').value; render(); }, 120); });
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(qTimer); F.q = $('q').value; render(); $('q').blur(); } });
 $('insFind').addEventListener('input', () => renderFilters());
+// Applied while typing, and only when the value changed: a redraw as the box loses focus would swallow the very click
+// (a class's button, a filter) that took the focus away.
+let lenTimer = 0;
+for (const k of ['minLen', 'maxLen']) {
+  const apply = () => { clearTimeout(lenTimer); const v = minutesIn($(k).value); if (v !== F[k]) { F[k] = v; render(); } };
+  $(k).addEventListener('input', () => { clearTimeout(lenTimer); lenTimer = setTimeout(apply, 200); });
+  $(k).addEventListener('change', () => { apply(); $(k).value = F[k]; });
+}
 $('from').addEventListener('change', () => { F.from = $('from').value; render(); });
 $('to').addEventListener('change', () => { F.to = $('to').value; render(); });
 $('removed').addEventListener('change', () => { F.removed = $('removed').checked; render(); });
@@ -410,7 +461,7 @@ function setupGoogle() {   // Google's script loads async; render its button onc
 }
 function showSignin(msg) {
   gate('signin'); gateMsg(msg);
-  $('who').hidden = true; $('signOutBtn').hidden = true; $('dataStatus').textContent = '';
+  $('who').hidden = true; $('signOutBtn').hidden = true; $('challengesBtn').hidden = true; $('dataStatus').textContent = '';
   setupGoogle();
   if (!googleReady) { const t = setInterval(() => { setupGoogle(); if (googleReady) clearInterval(t); }, 200); setTimeout(() => clearInterval(t), 15000); }
 }
@@ -419,31 +470,34 @@ async function signedIn(sessionPromise) {
   try { start(await sessionPromise); }
   catch (e) { showSignin(e.message); }
 }
+function showDenied(e) {
+  $('deniedName').textContent = e.body.name || 'Your account';
+  $('deniedId').textContent = e.body.riderId || '';
+  $('who').hidden = true; $('challengesBtn').hidden = true;
+  gate('denied');
+}
 async function start(token) {
   session = token;
   gate('loading', 'Checking your sign-in…');
   $('signOutBtn').hidden = false;
   try {
-    const { data } = await auth.catalog(token, m => gate('loading', m));
+    const { data, tag } = await auth.catalog(token, m => gate('loading', m));
     gate('loading', 'Getting the classes ready…');
-    D = unpack(data);
+    D = unpack(data); catalogTag = tag; ruleRows = rowAt = null;
   } catch (e) {
     if (e.status === 401) return showSignin(e.body?.error === 'SIGNIN_EXPIRED' ? 'Your sign-in expired. Please sign in again.' : '');
-    if (e.status === 403) {
-      $('deniedName').textContent = e.body.name || 'Your account';
-      $('deniedId').textContent = e.body.riderId || '';
-      $('who').hidden = true;
-      return gate('denied');
-    }
+    if (e.status === 403) return showDenied(e);
     return gate('error', e instanceof TypeError ? 'Couldn’t reach the server. Check your connection and try again.' : e.message);
   }
   $('dataStatus').textContent = `${fmt(D.n - D.removed)} classes${D.newest ? ' · newest aired ' + dateFmt.format(new Date(D.newest * 1000)) : ''}`;
   $('emptyState').hidden = true; $('work').hidden = false;
   document.body.classList.remove('gated');
+  $('challengesBtn').hidden = false;
   readHash();
+  designer.start();
   render();
 }
-async function signOut() { auth.signOut(); location.reload(); }
+async function signOut() { designer.forget(); auth.signOut(); location.reload(); }
 $('signOutBtn').onclick = signOut;
 $('deniedOut').onclick = signOut;
 $('retryBtn').onclick = () => { const t = auth.loadToken(); t ? start(t) : showSignin(); };

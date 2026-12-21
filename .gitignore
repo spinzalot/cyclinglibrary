@@ -1,0 +1,6 @@
+# Class data never goes in this repo.
+.local/
+catalog*.json
+library-classes*.json
+node_modules/
+tests/screenshots/

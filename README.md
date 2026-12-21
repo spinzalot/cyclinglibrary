@@ -1,1 +1,54 @@
-# cyclinglibrary
+# Cycling Library
+
+Every Peloton cycling class, to browse and filter (FEATURES 21b in rpz-worker). Page:
+**https://spinzalot.github.io/cyclinglibrary/**
+
+The page is static, with no build step: GitHub Pages serves the files as they are. The class data comes from the
+`library` module of rpz-worker (`GET /library/api/catalog`) after sign-in; filtering, counting and charts run in the
+browser, so browsing sends nothing to the Worker. Docs: rpz-worker `docs/library/LIBRARY.md`.
+
+**No class data, database copies or secrets in this repo.** `.gitignore` keeps `.local/`, `catalog*.json` and
+`library-classes*.json` out.
+
+## Files
+
+| File | What |
+|:-|:-|
+| `index.html` | The page's markup |
+| `styles.css` | Styles (the RPZ Planner's colors and fonts, light and dark; phone layout at 820px and under) |
+| `app.js` | The page: unpacks the catalog into one array per field, filters and counts in one pass, charts, the class list (only rows on screen are drawn), filters kept in the URL's `#`, Help. Bump `PAGE_VERSION` and the `?v=` on `app.js` and `styles.css` in index.html together on each release |
+| `auth.js` | Sign-in (Google or Discord, through rpz-worker; the shared `rpzToken`, so one sign-in covers RPZ Challenges, the Planner and this page) and the catalog's browser cache (Cache Storage, under its ETag, revalidated with `If-None-Match`) |
+| `help.html` | Help topics (ids `h-…`), shown in the in-page Help screen by the ? buttons; also opens on its own |
+| `favicon.svg`, `apple-touch-icon.png` | Tab and home-screen icon |
+| `tests/` | `make-catalog.mjs` (a made-up catalog in the Worker's shape), `ui.mjs` (Playwright, fake API, desktop and iPhone) |
+
+## Sign-in and access
+
+The same sign-in as RPZ Challenges: Google or Discord proves who you are to `/rpz/api` `signin`, which returns an RPZ
+session. Discord sends you back to `https://spinzalot.github.io/cyclinglibrary/`, which must be in the Worker's
+`DISCORD_EXTRA_REDIRECT_URIS` and under OAuth2 › Redirects in the Discord app. The Worker lets in only riders in
+`library_admins` (403 shows the rider's name and id to send to Jim).
+
+## The catalog
+
+`{v:1, count, fields, instructors[], types[], langs[], added[], rows[[...]]}`, newest first; `fields` names each
+row's columns (`id, title, instructor, aired, durS, types, rpzType, lang, difficulty, pedStart, hasTargets, addedOn,
+purged`); instructor, lang and addedOn are indexes into their lists, types an array of indexes. Built by rpz-worker's
+`scripts/lib/library-rows.mjs` `buildCatalog()`. About 2 MB (650 KB gzipped) for 21k classes.
+
+## Tests
+
+```
+node tests/ui.mjs        # Playwright: made-up 20,000-class catalog, fake Worker; desktop and iPhone 13
+```
+
+No download or class data needed. It uses the pre-installed Playwright (`npm i --no-save playwright` and
+`npx playwright install chromium` elsewhere). Screenshots go to `tests/screenshots/` (git-ignored).
+
+To try the page locally, serve the folder (`python3 -m http.server`); sign-in only works on
+https://spinzalot.github.io (Google, Discord and the Worker accept only that address).
+
+## GitHub Pages
+
+Settings → Pages → Build and deployment → Source: **Deploy from a branch**, Branch: **main**, folder **/ (root)** →
+Save. `.nojekyll` makes Pages serve the files as they are. Pages needs the repo to be **public** on a free GitHub plan.

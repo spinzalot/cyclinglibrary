@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cycling Library Help</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>Cycling Library Help</h1>
+  <span class="spacer"></span>
+  <a class="btn back" href="./">← Back to the library</a>
+</header>
+
+<main class="help">
+<!-- The library loads everything inside #helpContent into its Help screen. Each topic's id (h-…) is what its ? buttons
+     open; one topic open at a time. -->
+<div id="helpContent">
+
+  <details id="h-start"><summary>What this is</summary><div class="hb">
+    <p>The Cycling Library lists every Peloton cycling class we keep track of, so you can browse it, filter it and
+    see its shape: who teaches what, which class types there are, and how the library grew year by year.</p>
+    <p>It's a beta, open to its testers. It only reads: nothing you do here changes anything on RPZ Challenges,
+    sourdoughrides.com or Peloton. Later it becomes the place to build challenges on any class.</p>
+    <p>Tap any <span class="hq" aria-hidden="true">?</span> on the page to jump straight to the help for that part.</p>
+  </div></details>
+
+  <details id="h-signin"><summary>Signing in</summary><div class="hb">
+    <p>Sign in with Discord or Google, the same way you sign in to RPZ Challenges. If you're already signed in to
+    RPZ Challenges or the RPZ Planner in this browser, the library signs you in by itself.</p>
+    <p>If you see “This account isn't on the testers list”, send Jim the name and number shown under it. He adds
+    you, and the next visit lets you in. <b>Sign out</b> (top right) signs you out of all three pages in this browser.</p>
+  </div></details>
+
+  <details id="h-filters"><summary>Filters and search</summary><div class="hb">
+    <p>On a computer the filters are on the left. On a phone, tap <b>Filters</b>, choose, then tap <b>Show …
+    classes</b> at the top.</p>
+    <ul>
+      <li><b>Title words</b> (the search box): classes whose title has every word you type, in any order. “hills 80s”
+        finds “30 min 80s Hills Ride”. Capitals and accents don't matter.</li>
+      <li><b>Instructor</b>: type in the box to find one quickly. Co-taught classes are listed under the pair.</li>
+      <li><b>Peloton class type</b>: Peloton's own labels (Power Zone, Climb, Intervals, Music, Theme…). A class can
+        have more than one.</li>
+      <li><b>RPZ type</b>: RPZ's split of Power Zone classes, worked out from the title: Power Zone, PZ Endurance,
+        PZ Max, PZ Recovery and FTP test. Every other class is “Not PZ”.</li>
+      <li><b>Length</b>: the class's length in minutes, from Peloton's own duration, not the title.</li>
+      <li><b>Language</b> and <b>Aired</b> dates (from and to, both included; or tap a quick choice such as last year).</li>
+    </ul>
+    <p>Choosing two values in one filter shows classes with <i>either</i> (Denis or Matt). Choosing in two filters
+    shows classes with <i>both</i> (Denis and 45 minutes). The number beside each choice is how many classes you'd
+    get by adding it, so a choice with 0 would show nothing.</p>
+    <p>The filters in use show as chips above the list; tap a chip's ✕ to remove it, or <b>Clear all</b>.</p>
+    <p>The page's address keeps your filters and sort. Bookmark it, or send it to another tester, to come back to
+    the same view.</p>
+  </div></details>
+
+  <details id="h-list"><summary>The class list</summary><div class="hb">
+    <p>Each class shows its title, instructor, the date it aired, its length and its RPZ type, then Peloton's class
+    types, the language (when not English) and Peloton's difficulty estimate (out of 10).</p>
+    <p>Tap a title to open the class on Peloton (in a new tab; on a phone, the Peloton app may open it).</p>
+    <p><b>Sort</b> sets the order: newest or oldest first, longest or shortest, hardest or easiest (by Peloton's
+    estimate; classes without one come last), instructor or title A–Z.</p>
+  </div></details>
+
+  <details id="h-charts"><summary>The charts</summary><div class="hb">
+    <p>The three charts count the classes that match your filters: by instructor (the 12 with the most, then the
+    rest together), by Peloton class type, and by the year they aired. On a phone, tap <b>Charts</b> above the list.</p>
+    <p>Tap a bar to filter by it: an instructor, a class type, or a whole year. Tap it again to remove that filter. The year chart always shows every year, so you can tap from one to another; with Aired dates set, the years outside them are faded.
+    On a computer, point at a bar to see its share of the matching classes.</p>
+    <p>A class with two Peloton types counts once under each, so the type chart can add up to more than the total.</p>
+  </div></details>
+
+  <details id="h-data"><summary>Where the classes come from</summary><div class="hb">
+    <p>Jim copies the class list from Peloton's own class library about once a week. The header shows how many
+    classes there are and when the newest one aired; a class that aired since the last copy shows up after the next one.</p>
+    <p><b>Left out on purpose:</b> warm-ups, cool-downs, Just Ride, Scenic rides, Bike Bootcamp's bike parts and
+    audio-only classes. <b>Languages:</b> English for now; German and Spanish classes come in a later copy.</p>
+    <p><b>Removed classes:</b> a class missing from two copies in a row is marked removed (Peloton took it down).
+    It's hidden unless you tick <b>Include classes Peloton has removed</b>, and comes back if it reappears.</p>
+  </div></details>
+
+  <details id="h-privacy"><summary>Your data</summary><div class="hb">
+    <p>The library keeps nothing about you. Signing in tells it who you are, to check you're a tester. Your
+    browser keeps your sign-in and a copy of the class list, so the next visit is quick; your filters stay in the
+    page's address. Nothing about your rides is read or stored here.</p>
+  </div></details>
+
+  <details id="h-home"><summary>Add it to your home screen</summary><div class="hb">
+    <p>iPhone: open the page in Safari, tap Share, then <b>Add to Home Screen</b>. Android (Chrome): the ⋮ menu,
+    then <b>Add to Home screen</b>.</p>
+  </div></details>
+
+  <details id="h-trouble"><summary>Troubleshooting</summary><div class="hb">
+    <ul>
+      <li><b>“Couldn't load the class library”</b>: check your connection and tap <b>Try again</b>. “The class data is
+        being updated” means a weekly copy is loading: try again in a minute.</li>
+      <li><b>The first visit is slow</b>: it downloads the whole library once (about 650 KB). Later visits only check
+        whether it changed.</li>
+      <li><b>Sign-in loops back to the sign-in page</b>: your sign-in expired; sign in again.</li>
+      <li><b>Something looks wrong</b>: tell Jim what you filtered and what you expected; the page's address has your filters.</li>
+    </ul>
+  </div></details>
+
+</div>
+</main>
+</body>
+</html>

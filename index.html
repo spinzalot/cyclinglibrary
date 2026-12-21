@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cycling Library</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Cycling Library">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=2026-12-21.1">
+</head>
+<body class="gated view-list">
+<header>
+  <h1>Cycling Library</h1>
+  <span class="data" id="dataStatus"></span>
+  <span class="spacer"></span>
+  <button class="btn help-btn" type="button" data-help="" title="Help" aria-label="Help">?</button>
+  <span class="data" id="who" hidden></span>
+  <button class="btn" id="signOutBtn" type="button" hidden>Sign out</button>
+</header>
+
+<div class="panel empty" id="emptyState">
+  <div id="gateLoading">
+    <h2>Loading…</h2>
+    <p class="muted" id="loadingMsg">Checking your sign-in…</p>
+  </div>
+  <div id="gateSignin" hidden>
+    <h2>Sign in to browse<button type="button" class="hq" data-help="h-signin" aria-label="Help with signing in" title="Help with signing in">?</button></h2>
+    <p>Every Peloton cycling class, to browse and filter. Sign in the way you sign in to RPZ Challenges.</p>
+    <div class="signins">
+      <button class="btn discord" type="button" id="discordBtn">Sign in with Discord</button>
+      <div id="googleBtn"></div>
+    </div>
+  </div>
+  <div id="gateDenied" hidden>
+    <h2>This account isn’t on the testers list<button type="button" class="hq" data-help="h-signin" aria-label="Help with signing in" title="Help with signing in">?</button></h2>
+    <p>The Cycling Library is open to its testers only for now. If you should have access, send Jim this:</p>
+    <p class="idbox"><b id="deniedName"></b><br><code id="deniedId"></code></p>
+    <button class="btn" type="button" id="deniedOut">Sign in with another account</button>
+  </div>
+  <div id="gateError" hidden>
+    <h2>Couldn’t load the class library<button type="button" class="hq" data-help="h-trouble" aria-label="Help" title="Help">?</button></h2>
+    <p class="muted" id="errorMsg"></p>
+    <button class="btn primary" type="button" id="retryBtn">Try again</button>
+  </div>
+  <p class="msg" id="gateMsg" hidden></p>
+</div>
+
+<div class="app" id="work" hidden>
+  <aside class="panel" id="filters" aria-label="Filters">
+    <div class="fhead">
+      <h2>Filters<button type="button" class="hq" data-help="h-filters" aria-label="Help with filters" title="Help with filters">?</button></h2>
+      <button class="btn small" type="button" id="clearAll2">Clear all</button>
+      <button class="btn primary close-filters" type="button" id="closeFilters">Show <span id="doneCount" class="num"></span></button>
+    </div>
+
+    <details class="fsec" open data-sec="ins">
+      <summary>Instructor <span class="sel" id="selIns"></span></summary>
+      <input type="search" id="insFind" class="find" placeholder="Find an instructor" aria-label="Find an instructor" autocomplete="off">
+      <div class="opts scroll" id="fIns" data-f="ins" role="group" aria-label="Instructors"></div>
+    </details>
+    <details class="fsec" open data-sec="type">
+      <summary>Peloton class type <span class="sel" id="selType"></span></summary>
+      <div class="opts" id="fType" data-f="type" role="group" aria-label="Peloton class types"></div>
+    </details>
+    <details class="fsec" open data-sec="rpz">
+      <summary>RPZ type <span class="sel" id="selRpz"></span></summary>
+      <div class="opts chips" id="fRpz" data-f="rpz" role="group" aria-label="RPZ types"></div>
+    </details>
+    <details class="fsec" open data-sec="len">
+      <summary>Length (minutes) <span class="sel" id="selLen"></span></summary>
+      <div class="opts chips" id="fLen" data-f="len" role="group" aria-label="Lengths"></div>
+    </details>
+    <details class="fsec" open data-sec="lang">
+      <summary>Language <span class="sel" id="selLang"></span></summary>
+      <div class="opts chips" id="fLang" data-f="lang" role="group" aria-label="Languages"></div>
+    </details>
+    <details class="fsec" open data-sec="aired">
+      <summary>Aired <span class="sel" id="selAired"></span></summary>
+      <div class="dates">
+        <label>From <input type="date" id="from"></label>
+        <label>To <input type="date" id="to"></label>
+      </div>
+      <div class="opts chips" id="quickDates"></div>
+    </details>
+    <label class="check"><input type="checkbox" id="removed"> Include classes Peloton has removed <span class="n num" id="removedN"></span></label>
+  </aside>
+
+  <main id="main">
+    <div class="toolbar">
+      <input type="search" id="q" placeholder="Title words, e.g. hills 80s" aria-label="Search titles" autocomplete="off" enterkeyhint="search">
+      <button class="btn open-filters" type="button" id="openFilters">Filters<span class="badge num" id="filterBadge" hidden></span></button>
+      <span class="count"><b class="num" id="matchCount">0</b> <span id="matchWord">classes</span></span>
+      <span class="spacer"></span>
+      <label class="sortl">Sort
+        <select id="sort">
+          <option value="new">Newest first</option>
+          <option value="old">Oldest first</option>
+          <option value="long">Longest first</option>
+          <option value="short">Shortest first</option>
+          <option value="hard">Hardest first</option>
+          <option value="easy">Easiest first</option>
+          <option value="ins">Instructor A–Z</option>
+          <option value="title">Title A–Z</option>
+        </select>
+      </label>
+    </div>
+    <div class="active" id="active" aria-label="Filters in use"></div>
+    <div class="tabs" role="tablist" aria-label="View">
+      <button type="button" role="tab" id="tabList" aria-selected="true">Classes</button>
+      <button type="button" role="tab" id="tabCharts" aria-selected="false">Charts</button>
+    </div>
+
+    <section id="charts" aria-label="Charts of the matching classes">
+      <div class="chart panel">
+        <h3>Classes by instructor<button type="button" class="hq" data-help="h-charts" aria-label="Help with charts" title="Help with charts">?</button></h3>
+        <div class="bars" id="chIns"></div>
+      </div>
+      <div class="chart panel">
+        <h3>Classes by Peloton type</h3>
+        <div class="bars" id="chType"></div>
+      </div>
+      <div class="chart panel">
+        <h3>Classes by year aired</h3>
+        <div class="cols" id="chYear"></div>
+        <p class="small muted" id="yearNote" hidden>All years shown; the years outside your Aired dates are faded.</p>
+      </div>
+    </section>
+
+    <section id="listWrap" aria-label="Classes">
+      <div class="listhead"><span>Tap a title to open the class on Peloton<button type="button" class="hq" data-help="h-list" aria-label="Help with the class list" title="Help with the class list">?</button></span></div>
+      <div id="list" role="list"></div>
+      <p class="muted none" id="noneMsg" hidden>No classes match these filters. <button type="button" class="linkbtn" id="clearAll3">Clear all filters</button></p>
+    </section>
+  </main>
+</div>
+
+<div class="tip" id="tip" role="tooltip" hidden></div>
+
+<dialog id="helpView" aria-label="Help">
+  <div class="helphead"><h2>Help</h2><button class="btn" type="button" id="helpClose">Close</button></div>
+  <div class="help" id="helpBody"><p class="muted">Loading…</p></div>
+</dialog>
+
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script type="module" src="app.js?v=2026-12-21.1"></script>
+</body>
+</html>

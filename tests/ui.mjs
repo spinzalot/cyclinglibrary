@@ -53,25 +53,42 @@ const ok = (cond, what) => { if (cond) { passes++; console.log('  ✓', what); }
 
 // The fake Worker. mode: 'ok' | 'denied' | 'expired' | 'down'. Records each catalog request's If-None-Match and answer.
 function fakeWorker(ctx) {
-  const st = { mode: 'ok', calls: [], tag: TAG, designer: true, saves: [], challenges: new Map(), refuse: null };
+  const st = { mode: 'ok', calls: [], tag: TAG, designer: true, saves: [], challenges: new Map(), refuse: null, rides: new Map(), syncedAt: null, posts: [], failRides: 0 };
   ctx.route('https://accounts.google.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
   ctx.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
   ctx.route('https://fonts.gstatic.com/**', (r) => r.abort());
   ctx.route(WORKER + '/**', async (route) => {
     const req = route.request(), url = new URL(req.url());
     const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'ETag, X-Library-Designer', ...(st.designer ? { 'X-Library-Designer': '1' } : {}) };
-    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'Access-Control-Allow-Headers': 'Authorization, If-None-Match, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, PUT' } });
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'Access-Control-Allow-Headers': 'Authorization, If-None-Match, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE' } });
+    const say = (status, o) => route.fulfill({ status, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify(o) });
+    const prog = /^\/library\/api\/challenges\/(\w+)\/progress$/.exec(url.pathname);
+    if (prog) {
+      const c = st.challenges.get(prog[1]);
+      return say(200, { ok: true, challenge: { id: c.id, name: c.name }, classes: c.ids, rides: c.ids.filter((x) => st.rides.has(x)).map((x) => [x, ...st.rides.get(x)]) });
+    }
+    if (url.pathname === '/library/api/rides') {
+      if (st.mode === 'expired') return say(401, { ok: false, error: 'SIGNIN_EXPIRED' });
+      if (req.method() === 'GET') return say(200, { ok: true, count: st.rides.size, syncedAt: st.syncedAt });
+      if (req.method() === 'DELETE') { const deleted = st.rides.size; st.rides.clear(); st.syncedAt = null; return say(200, { ok: true, deleted }); }
+      if (st.failRides) { st.failRides--; return say(500, { ok: false, error: 'Something went wrong.' }); }
+      const { rides } = req.postDataJSON(), hadRides = st.rides.size > 0; let changed = 0;
+      st.posts.push(rides);
+      for (const [id, a, b] of rides) { const w = st.rides.get(id); if (!w || a < w[0] || b > w[1]) { changed++; st.rides.set(id, w ? [Math.min(a, w[0]), Math.max(b, w[1])] : [a, b]); } }
+      st.syncedAt = '2026-12-22T20:00:00.000Z';
+      return say(200, { ok: true, hadRides, changed, syncedAt: st.syncedAt });
+    }
     const ch = /^\/library\/api\/challenges(?:\/(\w+))?$/.exec(url.pathname);
     if (ch) {
       const json = (status, o) => route.fulfill({ status, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify(o) });
       if (st.mode === 'expired') return json(401, { ok: false, error: 'SIGNIN_EXPIRED' });
-      if (req.method() === 'GET' && !ch[1]) return json(200, { ok: true, challenges: [...st.challenges.values()].map(({ definition, ...c }) => c) });
+      if (req.method() === 'GET' && !ch[1]) return json(200, { ok: true, challenges: [...st.challenges.values()].map(({ definition, ids, ...c }) => c) });
       if (req.method() === 'GET') return json(200, { ok: true, challenge: st.challenges.get(ch[1]) });
       if (st.refuse) return json(409, { ok: false, ...st.refuse });
       const b = req.postDataJSON(), id = ch[1] || 'c' + String(st.saves.length).padStart(12, '0'), was = st.challenges.get(id);
       st.saves.push({ method: req.method(), id, ...b });
       const gone = new Set(CAT.rows.filter((r) => r[F.purged]).map((r) => r[F.id]));
-      const c = { id, name: b.name, version: (was?.version || 0) + 1, classCount: b.ids.filter((x) => !gone.has(x)).length, savedName: 'Test Rider', savedAt: '2026-12-21T20:00:00.000Z', definition: b.definition };
+      const c = { id, name: b.name, version: (was?.version || 0) + 1, classCount: b.ids.filter((x) => !gone.has(x)).length, savedName: 'Test Rider', savedAt: '2026-12-21T20:00:00.000Z', definition: b.definition, ids: b.ids };
       st.challenges.set(id, c);
       return json(200, { ok: true, challenge: c });
     }
@@ -94,13 +111,144 @@ const optCount = async (page, f, label) => {
 const clickOpt = (page, f, label) => page.locator(`#filters .opt[data-f="${f}"]`, { has: page.locator('.ol', { hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) }).click();
 
 // Every ?v= names the same release, so a browser never mixes an old file with a new one.
-const versions = ['index.html', 'app.js', 'designer.js'].flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/\?v=([\d.-]+\d)/g)].map((m) => m[1]));
+const versions = ['index.html', 'app.js', 'designer.js', 'rides.js'].flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/\?v=([\d.-]+\d)/g)].map((m) => m[1]));
 const pageVersion = /PAGE_VERSION = '([^']+)'/.exec(readFileSync(join(root, 'app.js'), 'utf8'))[1];
-ok(versions.length === 5 && versions.every((v) => v === pageVersion), `every ?v= is the page version (${pageVersion})`);
+ok(versions.length === 8 && versions.every((v) => v === pageVersion), `every ?v= is the page version (${pageVersion})`);
 // The rules file is shared with rpz-worker (its loader works challenges out with it): the copies must be the same.
 const shared = join(root, '../rpz-worker/scripts/lib/challenge-rules.mjs');
 if (existsSync(shared)) ok(readFileSync(shared, 'utf8') === readFileSync(join(root, 'challenge-rules.js'), 'utf8'), 'challenge-rules.js is the same as rpz-worker\'s');
 else console.log('  - challenge-rules.js not compared: rpz-worker is not beside this repo');
+
+// ---- rider tracking (21f): a tester who isn't a designer ----
+const LIVE = 'https://spinzalot.github.io/cyclinglibrary/';
+const T0 = Date.UTC(2026, 11, 1, 12, 0) / 1000, DAY = 86400;
+/** Peloton, faked: signed in as `name`, with these workouts (newest first), 100 a page. broken: indexes it answers 500 for. */
+async function fakePeloton(ctx, p) {
+  await ctx.route('https://members.onepeloton.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Workouts</h1>' }));
+  await ctx.route('https://api.onepeloton.com/**', (r) => {
+    const u = new URL(r.request().url()), h = { 'Access-Control-Allow-Origin': 'https://members.onepeloton.com', 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Headers': 'Authorization' };
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: h });
+    const json = (o) => r.fulfill({ status: 200, headers: h, contentType: 'application/json', body: JSON.stringify(o) });
+    if (r.request().headers().authorization !== 'Bearer good') return r.fulfill({ status: 401, headers: h, body: '{}' });
+    if (u.pathname === '/api/me') return json({ id: 'a'.repeat(32), username: p.name });
+    const limit = +u.searchParams.get('limit'), at = +u.searchParams.get('page') * limit;
+    p.pages.push([limit, at]);
+    if (p.broken.some((b) => b >= at && b < at + limit)) return r.fulfill({ status: 500, headers: h, body: '{}' });
+    return json({ data: p.workouts.slice(at, at + limit), page_count: Math.ceil(p.workouts.length / 100), total: p.workouts.length });
+  });
+  await ctx.route(LIVE + '**', (r) => {
+    const f = new URL(r.request().url()).pathname.replace('/cyclinglibrary/', '') || 'index.html';
+    return r.fulfill({ status: 200, contentType: TYPES[extname(f)], body: readFileSync(join(root, f)) });
+  });
+}
+async function trackingTests(ctx, page, st) {
+  console.log('Rider tracking');
+  // One challenge: 250 classes, two of them removed by Peloton.
+  const gone = CAT.rows.filter((r) => r[F.purged]).slice(0, 2), live = CAT.rows.filter((r) => !r[F.purged]).slice(0, 248), ids = [...live, ...gone].map((r) => r[F.id]);
+  st.challenges.clear(); st.rides.clear(); st.posts.length = 0;
+  st.challenges.set('c00000000000a', { id: 'c00000000000a', name: 'Two fifty', version: 1, classCount: 248, savedName: 'Jim', savedAt: '2026-12-21T20:00:00.000Z', definition: { v: 1, rules: [], adds: ids, removes: [] }, ids });
+  const w = (row, t, over = {}) => ({ id: 'w', start_time: t, fitness_discipline: 'cycling', ride: { id: row[F.id] }, ...over });
+  // 230 workouts, newest first: live[0] twice, one removed class, a Just Ride, a run, and classes outside the challenge.
+  const others = CAT.rows.slice(5000, 5224);
+  const p = { name: 'BikeRider', pages: [], broken: [150], workouts: [w(live[0], T0), w(live[1], T0 - DAY), w(gone[0], T0 - 2 * DAY), w(live[0], T0 - 3 * DAY),
+    { ...w(live[2], T0 - 4 * DAY), ride: { id: '0'.repeat(32) } }, w(live[3], T0 - 4 * DAY, { fitness_discipline: 'running' }), ...others.map((r, i) => w(r, T0 - (10 + i) * DAY))] };
+  await fakePeloton(ctx, p);
+  const mark = /LIBRARY_SYNC = (".*");/.exec(readFileSync(join(root, 'bookmark.js'), 'utf8')), code = JSON.parse(mark[1]);
+  ok(code.length < 5000 && !/[%\n]/.test(code), `the bookmark: ${code.length} characters (Android Chrome cuts at 5,000), no percent sign or line break`);
+  const sync = async (hash = '') => {   // tap the bookmark on Peloton; ends on the library page
+    await page.goto('https://members.onepeloton.com/profile/workouts' + hash);
+    await page.evaluate(() => { localStorage.setItem('old', JSON.stringify({ body: { access_token: 'stale' }, expiresAt: 5e9 })); localStorage.setItem('auth', JSON.stringify({ body: { access_token: 'good' }, expiresAt: 4e9 })); });
+    p.pages.length = 0;
+    await page.evaluate((c) => { location.href = c; }, code);
+    await page.waitForURL(LIVE + '**');
+  };
+  const note = (t) => page.waitForFunction((x) => !document.getElementById('rNote').hidden && document.getElementById('rNote').textContent.includes(x), t);
+  // Arriving signed out: the sync waits through the sign-in.
+  await sync();
+  await page.waitForSelector('#gateSignin:not([hidden])');
+  ok(!(await page.evaluate(() => location.hash)) && st.posts.length === 0, 'signed out: the sync is taken out of the address and kept, nothing sent');
+  await page.evaluate((t) => localStorage.setItem('rpzToken', t), TOKEN);
+  await page.reload();
+  await page.waitForSelector('#rAsk:not([hidden])');
+  ok((await page.textContent('#rAskText')).includes('BikeRider') && st.posts.length === 0, 'the first sync asks whether the Peloton name is yours before saving');
+  await page.screenshot({ path: join(shots, 'desktop-rides.png') });
+  st.failRides = 1;
+  await page.click('#rYes');
+  await note('went wrong');
+  ok(!!(await page.evaluate(() => localStorage.getItem('cyclingLibraryRides'))), 'a failed save keeps the sync');
+  await page.click('#rNote [data-r="retry"]');
+  await note('Synced from BikeRider');
+  // 230 workouts less 1 broken (index 150), 1 Just Ride, 1 run, 1 repeat = 226 classes
+  const got = new Map(st.posts.flat().map((r) => [r[0], r]));
+  ok(got.size === 226 && String(got.get(live[0][F.id])) === String([live[0][F.id], T0 - 3 * DAY, T0]) && !got.has(live[3][F.id]), 'sent: every cycling class once, first and last ride; no Just Ride, no run');
+  ok((await page.textContent('#rNote')).includes('226 classes read, 226 new') && (await page.textContent('#rNote')).includes('couldn’t return 1 workout'), 'says how many, and that Peloton couldn’t return one workout');
+  ok((await page.textContent('#rStatus')).startsWith('226 classes ridden') && !(await page.evaluate(() => localStorage.getItem('cyclingLibraryRides'))), 'My rides shows the total; nothing left waiting');
+  // Progress: 2 live + 1 removed of 249
+  await page.click('#rBack');
+  await page.click('#dItems .ditem');
+  await page.waitForSelector('#dView:not([hidden])');
+  ok((await page.textContent('#vDone')) === '3' && (await page.textContent('#vOf')) === 'of 249 classes done · 1%', 'progress: a removed class counts only because it was ridden (3 of 249)');
+  ok(await count(page) === 249 && await page.isHidden('#vEdit') && await page.isHidden('#vNone'), 'the list shows those 249; no Edit for a tester');
+  await page.click('#vShow [data-show="done"]');
+  ok(await count(page) === 3 && (await page.locator('#list .rode').first().textContent()) === '✓ Dec 1, 2026' && (await page.locator('#list .rode').first().getAttribute('title')).includes('First ridden Nov 28, 2026'), 'Done: the three, with the last day ridden');
+  await page.click('#vShow [data-show="todo"]');
+  ok(await count(page) === 246 && await page.locator('#list .rode:not(.todo)').count() === 0, 'To do: the rest');
+  await page.screenshot({ path: join(shots, 'desktop-progress.png') });
+  // The next sync: only the newest page, a week back, saved without asking.
+  p.workouts.unshift(w(live[4], T0 + DAY)); p.broken = []; st.posts.length = 0;
+  await sync();
+  await note('Synced');
+  ok(p.pages.length === 1 && st.posts.flat().length === 4 && st.posts.flat().some((r) => r[0] === live[4][F.id]), 'the next sync reads one page and sends the last week');
+  ok((await page.textContent('#rNote')).includes('4 classes read, 1 new'), 'and saves it without asking');
+  // Another Peloton account in the same browser
+  p.name = 'SomeoneElse'; st.posts.length = 0;
+  await sync();
+  await page.waitForSelector('#rAsk:not([hidden])');
+  ok((await page.textContent('#rAskText')).includes('SomeoneElse') && (await page.textContent('#rAskText')).includes('BikeRider'), 'another Peloton name: asks first, naming both');
+  await page.click('#rNo');
+  await note('nothing was saved');
+  ok(st.posts.length === 0, 'No: nothing sent');
+  p.name = 'BikeRider';
+  // Delete, then an ordinary sync says the older rides are missing; a full read brings them back.
+  page.once('dialog', (d) => d.accept());
+  await page.click('#rDelete');
+  await note('Deleted: 227 classes');
+  ok(st.rides.size === 0 && (await page.textContent('#rStatus')) === 'No rides saved yet.' && await page.isHidden('#rDelete') && !(await page.evaluate(() => localStorage.getItem('cyclingLibraryPeloton'))), 'Delete my rides: gone here and there, and the Peloton name forgotten');
+  await sync();
+  await page.click('#rYes');
+  await note('only your newest rides');
+  ok(st.rides.size === 4, 'an ordinary sync after a delete says the older rides are missing');
+  await sync('#libfull');
+  await note('228 classes read');
+  ok(st.rides.size === 228 && p.pages.length === 3, 'Read all my rides reads every page again');
+  // A sync that can't be read
+  await page.goto('about:blank');
+  await page.goto(LIVE + '#ls=broken&f=1&u=BikeRider&v=1');
+  await note('couldn’t be read');
+  ok(st.rides.size === 228, 'an unreadable sync saves nothing and offers a full read');
+  // The workouts file
+  st.rides.clear(); st.posts.length = 0;
+  const cell = (v) => `"${String(v).replace(/"/g, '""')}"`, utc = (s) => new Date(s * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' (+00:00)';
+  const line = (r, t, over = {}) => [utc(t), CAT.instructors[r[F.instructor]], r[F.durS] / 60, over.d || 'Cycling', over.t || r[F.title], utc(r[F.aired])].map(cell).join(',');
+  const csv = ['Workout Timestamp,Instructor Name,Length (minutes),Fitness Discipline,Title,Class Timestamp', line(live[5], T0), line(live[5], T0 + DAY), line(live[6], T0),
+    line(live[7], T0, { t: '5 min Cool Down Ride' }), line(live[8], T0, { d: 'Running' })].join('\n');
+  await page.setInputFiles('#rFile', { name: 'BikeRider_workouts.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await note('From your file: 3 of 4 class rides matched');
+  ok(st.posts.flat().length === 2 && String(st.rides.get(live[5][F.id])) === String([T0, T0 + DAY]) && (await page.textContent('#rLeftSum')) === '1 ride not matched' && (await page.textContent('#rLeftList')).includes('Cool Down'), 'a workouts file: matched by title, time and length; the rest listed');
+  await page.setInputFiles('#rFile', { name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from('a,b\n1,2') });
+  await note('isn’t a Peloton workouts file');
+  ok(st.posts.length === 1, 'another CSV: refused, nothing sent');
+  // Help and privacy
+  await page.click('#ridesView .hq');
+  await page.waitForSelector('#helpView[open] #h-rides[open]');
+  await page.click('#helpClose');
+  await page.click('#ridesView [data-help="h-privacy"]');
+  await page.waitForSelector('#helpView[open] #h-privacy[open]');
+  ok(true, 'Help: My rides’ ? and “What’s kept about you” open their topics');
+  await page.click('#helpClose');
+  await page.goto(BASE);
+  await page.waitForSelector('#work:not([hidden])');   // settled: the next test changes the Worker's answers
+}
 
 const browser = await chromium.launch();
 try {
@@ -344,6 +492,9 @@ try {
   await page.waitForSelector('#dItems .ditem');
   ok((await page.textContent('#dItems .ditem')).includes(`60+ min PZ${alive(edited).toLocaleString('en-US')} classes`) && await count(page) === visible, 'the list shows it with its count; browsing is back to every class');
   await page.click('#dItems .ditem');
+  await page.waitForSelector('#dView:not([hidden])');
+  ok((await page.textContent('#vOf')).startsWith(`of ${alive(edited).toLocaleString('en-US')} classes done`) && await page.isVisible('#vNone'), 'opening one shows its progress; with no rides, a way to sync them');
+  await page.click('#vEdit');
   await page.waitForSelector('#dRules .rule');
   ok(await num('#dCount') === alive(edited) && await page.isHidden('#dNote'), 'opened again: the same count');
   await page.locator('#dRules [data-d="drop"]').first().click();
@@ -363,9 +514,13 @@ try {
   await page.evaluate(() => localStorage.setItem('cyclingLibraryDraft', JSON.stringify({ name: 'x', rules: [{ q: 'x' }], adds: [], removes: [], dirty: true })));
   await page.reload();
   await page.waitForSelector('#work:not([hidden])');
-  ok(await page.isHidden('#challengesBtn') && await page.isHidden('#designer') && await count(page) === visible, 'not a designer: browsing only');
+  ok(await page.isVisible('#challengesBtn') && await page.isHidden('#designer') && await count(page) === visible, 'not a designer: the panel starts closed');
   st.designer = true;
   await page.evaluate(() => localStorage.removeItem('cyclingLibraryDraft'));
+
+  st.designer = false;
+  await trackingTests(ctx, page, st);
+  st.designer = true;
 
   // Expired sign-in
   st.mode = 'expired';
@@ -434,6 +589,13 @@ try {
     ok(box.height >= 40 && box.width >= 80, `designer: the add button is big enough to tap (${Math.round(box.width)}×${Math.round(box.height)})`);
     await p.evaluate(() => scrollTo(0, 0));
     await p.screenshot({ path: join(shots, `phone-${scheme}-designer.png`) });
+    // My rides on an iPhone: the file, not the bookmark
+    p.once('dialog', (d) => d.accept());
+    await p.tap('#dClose');
+    await p.waitForSelector('#dList:not([hidden])');
+    await p.tap('#dRides');
+    ok(await p.isHidden('#rMark') && await p.isVisible('#rFileBtn') && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'My rides on an iPhone: the workouts file, no bookmark, no sideways scrolling');
+    await p.screenshot({ path: join(shots, `phone-${scheme}-rides.png`) });
     ok(!perr.length, 'no page errors' + (perr.length ? ': ' + perr.join('; ') : ''));
     await pctx.close();
   }

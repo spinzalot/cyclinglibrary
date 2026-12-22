@@ -1,11 +1,12 @@
 # Cycling Library
 
-Every Peloton cycling class, to browse and filter, and to build challenges from (FEATURES 21b, 21c in rpz-worker). Page:
+Every Peloton cycling class, to browse and filter, to build challenges from, and to track your rides against (FEATURES 21b,
+21c, 21f in rpz-worker). Page:
 **https://spinzalot.github.io/cyclinglibrary/**
 
 The page is static, with no build step: GitHub Pages serves the files as they are. The class data comes from the
 `library` module of rpz-worker (`GET /library/api/catalog`) after sign-in; filtering, counting and charts run in the
-browser, so browsing sends nothing to the Worker; only the challenge designer does. Docs: rpz-worker `docs/library/LIBRARY.md`.
+browser, so browsing sends nothing to the Worker; only challenges and My rides do. Docs: rpz-worker `docs/library/LIBRARY.md`.
 
 **No class data, database copies or secrets in this repo.** `.gitignore` keeps `.local/`, `catalog*.json` and
 `library-classes*.json` out.
@@ -16,9 +17,12 @@ browser, so browsing sends nothing to the Worker; only the challenge designer do
 |:-|:-|
 | `index.html` | The page's markup |
 | `styles.css` | Styles (the RPZ Planner's colors and fonts, light and dark; phone layout at 820px and under) |
-| `app.js` | The page: unpacks the catalog into one array per field, filters and counts in one pass, charts, the class list (only rows on screen are drawn), filters kept in the URL's `#`, Help. Bump `PAGE_VERSION` and every `?v=` (index.html, the imports in app.js and designer.js) together on each release; the tests check |
-| `designer.js` | The Challenges panel: rules made from the page's filters, classes added or taken out by hand, the live count, save, the unsaved draft (localStorage `cyclingLibraryDraft`) |
+| `app.js` | The page: unpacks the catalog into one array per field, filters and counts in one pass, charts, the class list (only rows on screen are drawn), filters kept in the URL's `#`, Help. Bump `PAGE_VERSION` and every `?v=` (index.html, the imports in app.js, designer.js and rides.js) together on each release; the tests check |
+| `designer.js` | The Challenges panel: the list and a challenge's progress for every tester; for designers, rules made from the page's filters, classes added or taken out by hand, the live count, save, the unsaved draft (localStorage `cyclingLibraryDraft`) |
 | `challenge-rules.js` | What a challenge is and which classes are in it. **A copy of rpz-worker's `scripts/lib/challenge-rules.mjs`: change both together** |
+| `rides.js` | My rides: takes a Library Sync out of the address (`#ls=…`), asks whose Peloton account it is, saves it in parts, reads a workouts file, deletes |
+| `csv.js` | A Peloton workouts file matched to the catalog, in the browser (the rules of rpz-worker's `src/rpz/match.ts`) |
+| `bookmark.js` | The Library Sync bookmark. **Built: don't edit.** Change `tools/library-sync.js`, then `sh tools/build-library-sync.sh` (fails at 5,000 characters, where Chrome on Android cuts) |
 | `auth.js` | Sign-in (Google or Discord, through rpz-worker; the shared `rpzToken`, so one sign-in covers RPZ Challenges, the Planner and this page) and the catalog's browser cache (Cache Storage, under its ETag, revalidated with `If-None-Match`) |
 | `help.html` | Help topics (ids `h-…`), shown in the in-page Help screen by the ? buttons; also opens on its own |
 | `favicon.svg`, `apple-touch-icon.png` | Tab and home-screen icon |
@@ -29,8 +33,8 @@ browser, so browsing sends nothing to the Worker; only the challenge designer do
 The same sign-in as RPZ Challenges: Google or Discord proves who you are to `/rpz/api` `signin`, which returns an RPZ
 session. Discord sends you back to `https://spinzalot.github.io/cyclinglibrary/`, which must be in the Worker's
 `DISCORD_EXTRA_REDIRECT_URIS` and under OAuth2 › Redirects in the Discord app. The Worker lets in only riders in
-`library_admins` (403 shows the rider's name and id to send to Jim). Challenges
-are for designers (`library_admins.designer`): the catalog answer says so in `X-Library-Designer`, and the Worker checks
+`library_testers` (403 shows the rider's name and id to send to Jim). Building
+challenges is for designers (`library_testers.designer`): the catalog answer says so in `X-Library-Designer`, and the Worker checks
 every call.
 
 ## The catalog
@@ -45,6 +49,11 @@ purged`); instructor, lang and addedOn are indexes into their lists, types an ar
 `GET /library/api/challenges` (list), `GET …/:id`, `POST …` and `PUT …/:id`. A save sends the definition, the ids of the
 classes it gives and the catalog's ETag; the Worker refuses it when the class data or the challenge has changed since.
 The weekly refresh works the rules out again. Format, routes and limits: rpz-worker `docs/library/LIBRARY.md` section 9.
+
+## Rides
+
+`GET`, `POST` and `DELETE /library/api/rides`, and `GET /library/api/challenges/:id/progress`: rpz-worker
+`docs/library/LIBRARY.md` section 10. A change to what's kept or who can see it updates help.html's "Your data".
 
 ## Tests
 

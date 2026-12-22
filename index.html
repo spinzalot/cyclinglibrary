@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=2026-12-21.2">
+<link rel="stylesheet" href="styles.css?v=2026-12-22.1">
 </head>
 <body class="gated view-list">
 <header>
@@ -98,8 +98,41 @@
     <section class="panel" id="designer" aria-label="Challenges" hidden>
       <div id="dList">
         <div class="dhead"><h2>Challenges<button type="button" class="hq" data-help="h-challenges" aria-label="Help with challenges" title="Help with challenges">?</button></h2>
-          <button class="btn primary" type="button" id="dNew">New challenge</button></div>
+          <button class="btn" type="button" id="dRides">My rides</button>
+          <button class="btn primary" type="button" id="dNew" hidden>New challenge</button></div>
         <div id="dItems"></div>
+      </div>
+      <div id="dView" hidden>
+        <div class="dhead"><h2><span id="vName"></span><button type="button" class="hq" data-help="h-progress" aria-label="Help with your progress" title="Help with your progress">?</button></h2>
+          <button class="btn" type="button" id="vEdit" hidden>Edit</button> <button class="btn" type="button" id="vBack">All challenges</button></div>
+        <p class="dcount" aria-live="polite"><b class="num" id="vDone">0</b> <span id="vOf"></span></p>
+        <progress id="vBar" aria-label="Classes done"></progress>
+        <p class="small muted" id="vNone">None of these are in your saved rides yet. <button type="button" class="linkbtn" id="vSync">Sync your rides</button></p>
+        <div class="dline"><span class="small muted">Show</span>
+          <span class="seg" id="vShow" role="group" aria-label="Which classes to show"><button type="button" data-show="all">All</button><button type="button" data-show="todo">To do</button><button type="button" data-show="done">Done</button></span></div>
+      </div>
+      <div id="ridesView" hidden>
+        <div class="dhead"><h2>My rides<button type="button" class="hq" data-help="h-rides" aria-label="Help with syncing your rides" title="Help with syncing your rides">?</button></h2>
+          <button class="btn" type="button" id="rBack">All challenges</button></div>
+        <p id="rStatus" role="status"></p>
+        <div class="ask" id="rAsk" hidden><p id="rAskText"></p>
+          <div class="dline"><button class="btn primary" type="button" id="rYes">Yes, save them</button> <button class="btn" type="button" id="rNo">No, drop them</button></div></div>
+        <p class="dnote" id="rNote" role="status" hidden></p>
+        <details id="rLeft" hidden><summary id="rLeftSum"></summary><ul id="rLeftList" class="small"></ul></details>
+        <div id="rMark">
+          <h3>Library Sync bookmark</h3>
+          <p class="small">Set up once: drag this to your bookmarks bar. Then open Peloton, signed in, and tap it there.</p>
+          <div class="dline"><a class="btn mark" id="rBookmark" href="#" title="Drag me to your bookmarks bar">⤓ Library Sync</a>
+            <button class="btn" type="button" id="rCopy">Copy it (Android)</button>
+            <a class="btn" href="https://members.onepeloton.com/profile/workouts" target="_blank" rel="noopener">Open Peloton ↗</a>
+            <button class="linkbtn" type="button" id="rAll">Read all my rides</button></div>
+        </div>
+        <h3>Workouts file</h3>
+        <p class="small">From Peloton: your profile › Workouts › Download Workouts. The file stays on this device; only the matching classes are sent.</p>
+        <div class="dline"><input type="file" id="rFile" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel" hidden aria-label="Your workouts file">
+          <button class="btn" type="button" id="rFileBtn">Choose the file</button></div>
+        <div class="dline"><button class="linkbtn danger" type="button" id="rDelete" hidden>Delete my rides</button>
+          <button class="linkbtn" type="button" data-help="h-privacy">What’s kept about you</button></div>
       </div>
       <div id="dEdit" hidden>
         <div class="dhead"><input type="text" id="dName" maxlength="80" placeholder="Challenge name" aria-label="Challenge name" autocomplete="off">
@@ -171,6 +204,6 @@
 </dialog>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script type="module" src="app.js?v=2026-12-21.2"></script>
+<script type="module" src="app.js?v=2026-12-22.1"></script>
 </body>
 </html>

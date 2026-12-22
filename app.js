@@ -1,10 +1,13 @@
 // The Cycling Library browser (rpz-worker docs/library/LIBRARY.md, FEATURES 21b). Signs in, gets the catalog
 // (auth.js keeps it in Cache Storage under its ETag), unpacks it into one array per field, then filters, counts and
 // draws in the browser: nothing is sent to the Worker while browsing.
-import * as auth from './auth.js?v=2026-12-21.2';
-import { makeDesigner } from './designer.js?v=2026-12-21.2';
+import * as auth from './auth.js?v=2026-12-22.1';
+import { makeDesigner } from './designer.js?v=2026-12-22.1';
+import { makeRides, takeSync } from './rides.js?v=2026-12-22.1';
 
-export const PAGE_VERSION = '2026-12-21.2';   // change with every ?v= (index.html, the imports here and in designer.js)
+takeSync();   // a Library Sync hand-off in the address, before anything else reads it
+
+export const PAGE_VERSION = '2026-12-22.1';   // change with every ?v= (index.html, the imports here, in designer.js and in rides.js)
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = n => n.toLocaleString('en-US');
@@ -136,7 +139,7 @@ export function run() {
     if (min[i] < lo || min[i] > hi || (only && !only[i])) continue;
     for (const w of words) if (!key[i].includes(w)) continue rows;
     const dated = aired[i] >= from && aired[i] < to;
-    if (purged[i] && !F.removed) { if (dated) removedHere++; continue; }
+    if (purged[i] && !F.removed && !(only && only[i] === 2)) { if (dated) removedHere++; continue; }
     let miss = dated ? 0 : 1, which = dated ? -1 : 5;
     if (m.ins && !m.ins[ins[i]]) { if (++miss > 1) continue; which = 0; }
     if (m.type) { let hit = false; for (const t of types[i]) if (m.type[t]) { hit = true; break; } if (!hit) { if (++miss > 1) continue; which = 1; } }
@@ -183,7 +186,13 @@ function render() {
 
 // ---------------- the challenge designer (designer.js) ----------------
 let mayDesign = false, catalogTag = '', ruleRows = null, rowAt = null;
+const rides = makeRides({
+  esc, api: (method, path, body) => auth.api(session, method, path, body), rider: () => auth.riderOf(session),
+  signedOut: () => showSignin('Your sign-in expired. Please sign in again; a sync that wasn’t saved is kept.'),
+  classes: () => Array.from({ length: D.n }, (_, i) => ({ id: D.id[i], title: D.title[i], ins: D.insNames[D.ins[i]], aired: D.aired[i], min: D.min[i] })),
+});
 const designer = makeDesigner({
+  mayDesign: () => mayDesign, rides,
   esc, api: (method, path, body) => auth.api(session, method, path, body), tag: () => catalogTag,
   signedOut: () => showSignin('Your sign-in expired. Please sign in again; your changes are kept.'),
   classes() {
@@ -491,14 +500,14 @@ async function start(token) {
   $('dataStatus').textContent = `${fmt(D.n - D.removed)} classes${D.newest ? ' · newest aired ' + dateFmt.format(new Date(D.newest * 1000)) : ''}`;
   $('emptyState').hidden = true; $('work').hidden = false;
   document.body.classList.remove('gated');
-  $('challengesBtn').hidden = !mayDesign;
+  $('challengesBtn').hidden = false;
   readHash();
-  if (mayDesign) designer.start();
-  render();
+  designer.start();
+  if (rides.hasSync()) designer.toRides(); else render();
 }
-async function signOut() { designer.forget(); auth.signOut(); location.reload(); }
+async function signOut() { designer.forget(); rides.forget(); auth.signOut(); location.reload(); }
 $('signOutBtn').onclick = signOut;
-$('deniedOut').onclick = signOut;
+$('deniedOut').onclick = () => { auth.signOut(); location.reload(); };   // keeps a sync that's waiting: it may be the other account's
 $('retryBtn').onclick = () => { const t = auth.loadToken(); t ? start(t) : showSignin(); };
 $('discordBtn').onclick = () => auth.discordStart();
 

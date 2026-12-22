@@ -23,6 +23,10 @@ export class ApiError extends Error {
 function tokenExp(t) {
   try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).e * 1000; } catch (e) { return 0; }
 }
+/** The rider id inside a session: only to tell accounts apart in this browser (the Worker checks the real one). */
+export function riderOf(t) {
+  try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).r || ''; } catch (e) { return ''; }
+}
 // Only an RPZ session counts here (the beta may hold an old Google ID token under the same key).
 export function loadToken() {
   try {
@@ -99,7 +103,7 @@ export async function catalog(token, onProgress = () => {}) {
   return { data, tag: res.headers.get('ETag') || '', designer, fromCache: false };
 }
 
-// One call to the library's other routes (challenges); the answer's JSON, or an ApiError.
+// One call to the library's other routes (challenges, rides); the answer's JSON, or an ApiError.
 export async function api(token, method, path, body) {
   const res = await fetch(LIBRARY_API + path, { method, headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}) });

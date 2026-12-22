@@ -27,7 +27,7 @@
     <p>The Cycling Library lists every Peloton cycling class we keep track of, so you can browse it, filter it and
     see its shape: who teaches what, which class types there are, and how the library grew year by year.</p>
     <p>It's a beta, open to its testers. Nothing you do here changes anything on RPZ Challenges,
-    sourdoughrides.com or Peloton. Designers can also build <a href="#h-challenges">challenges</a> on any classes.</p>
+    sourdoughrides.com or Peloton. You can see your <a href="#h-progress">progress</a> on challenges, and designers can <a href="#h-challenges">build</a> them.</p>
     <p>Tap any <span class="hq" aria-hidden="true">?</span> on the page to jump straight to the help for that part.</p>
   </div></details>
 
@@ -69,9 +69,39 @@
     estimate; classes without one come last), instructor or title A–Z.</p>
   </div></details>
 
+  <details id="h-progress"><summary>Your challenge progress</summary><div class="hb">
+    <p>Tap <b>Challenges</b> at the top, then a challenge: you see how many of its classes you've done, and the list
+    under it shows the date you last rode each one. <b>Show</b> switches between all of them, the ones still to do and
+    the ones done; the filters, search and sort work in each, so you can find, say, a 45 minute one still to do.</p>
+    <p>Your past rides count, whenever you rode them. <a href="#h-rides">Sync your rides</a> first. A class you have
+    ridden still counts after Peloton removes it; a removed class you haven't ridden isn't asked of you.</p>
+  </div></details>
+
+  <details id="h-rides"><summary>Syncing your rides</summary><div class="hb">
+    <p>Tap <b>Challenges</b>, then <b>My rides</b>. There are two ways, and you can mix them. Neither changes Rides
+    Sync or your progress on sourdoughrides.com.</p>
+    <p><b>Library Sync bookmark (computer or Android)</b></p>
+    <ol>
+      <li>On a computer, drag <b>⤓ Library Sync</b> to your bookmarks bar (Ctrl+Shift+B, or ⌘+Shift+B on a Mac, shows
+        the bar).</li>
+      <li>On Android, in Chrome: tap <b>Copy it</b>, bookmark any page (⋮ › ☆), edit that bookmark, name it
+        <b>Library Sync</b> and paste over its address.</li>
+      <li>Open members.onepeloton.com, signed in, and tap the bookmark there. On Android, type its name in the address
+        bar and tap it in the list.</li>
+      <li>It reads your rides and comes back here. The first time, check that the Peloton name is yours.</li>
+    </ol>
+    <p>The first sync reads all your rides; later ones only the newest. If something is missing, tap <b>Read all my
+    rides</b>, then the bookmark on the Peloton page that opens.</p>
+    <p><b>Workouts file (any device, iPhone included)</b>: on members.onepeloton.com, go to your profile › Workouts ›
+    <b>Download Workouts</b>, then <b>Choose the file</b> here. The file has no class numbers, so classes are matched by
+    title, time, length and instructor. Rides that don't match are listed: warm-ups, cool-downs, Scenic rides and other
+    classes the library leaves out, and a few where several classes fit. A class newer than the library's
+    last weekly copy needs the file again after the next one; the bookmark doesn't.</p>
+  </div></details>
+
   <details id="h-challenges"><summary>Building a challenge</summary><div class="hb">
     <p>A challenge is a set of classes: everything that matches your rules, plus classes you add by hand, minus
-    ones you take out. Designers see a <b>Challenges</b> button; other testers don't (ask Jim if you'd like to build one). Tap <b>Challenges</b> at the top to see them all, open one, or start a new one.</p>
+    ones you take out. Only designers can build and change them (ask Jim if you'd like to). Tap <b>Challenges</b> at the top; to change one, open it and tap <b>Edit</b>.</p>
     <ol>
       <li>Tap <b>New challenge</b> and name it.</li>
       <li>Set the filters as you would to browse (say, Power Zone types and at least 60 minutes), then tap <b>Add
@@ -88,7 +118,7 @@
     <p><b>Edit</b> on a rule puts its filters back so you can change them; then tap <b>Update rule</b>.</p>
     <p>Dates in a rule are US Central days. Classes Peloton has removed stay in a challenge but aren't counted.</p>
     <p>Until you save, your changes are kept in this browser, even if you close the page. If someone else saved
-    the same challenge first, you're told, and nothing of theirs is overwritten. Riders can't see challenges yet.</p>
+    the same challenge first, you're told, and nothing of theirs is overwritten. Every tester sees a challenge once it's saved.</p>
   </div></details>
 
   <details id="h-charts"><summary>The charts</summary><div class="hb">
@@ -109,9 +139,19 @@
   </div></details>
 
   <details id="h-privacy"><summary>Your data</summary><div class="hb">
-    <p>The library keeps nothing about you, except that a challenge you save shows your name to the other designers. Signing in tells it who you are, to check you're a tester. Your
+    <p><b>What's kept:</b> your sign-in id and name on the testers list, and, once you sync, which cycling classes you
+    have ridden with the first and last time you rode each, plus when you last synced. No power, heart rate, output or
+    other workouts. A challenge you save shows your name to the other designers.</p>
+    <p><b>Who can see it:</b> only you see your rides on this page. Jim runs the database, so he could look there. It
+    isn't shared with other riders, sourdoughrides.com or anyone else.</p>
+    <p><b>How it gets here:</b> the bookmark uses the sign-in already on Peloton's page and sends it only to Peloton. It
+    passes this page your class numbers, ride times and Peloton name. The name stays in your browser, to notice a
+    sync from someone else's account. A workouts file is read on your device; only the matching classes and times are sent.</p>
+    <p><b>Deleting it:</b> <b>Challenges › My rides › Delete my rides</b> removes all of your rides at once. The database
+    host keeps short-term backups, which expire by themselves. Ask Jim to take you off the testers list too.</p>
+    <p>Signing in tells the library who you are, to check you're a tester. Your
     browser keeps your sign-in and a copy of the class list, so the next visit is quick; your filters stay in the
-    page's address, and an unsaved challenge stays in your browser. Nothing about your rides is read or stored here.</p>
+    page's address, and an unsaved challenge stays in your browser. A sync that hasn't been saved yet waits there too. Signing out clears it.</p>
   </div></details>
 
   <details id="h-home"><summary>Add it to your home screen</summary><div class="hb">

@@ -4,6 +4,7 @@
 // taps, the challenge designer (rules, hand picks, live count, save, conflicts, the kept draft), the list drawing only the rows on screen, the Peloton link, sort, filters kept in the URL, Help, sign-out;
 // then the phone layout (iPhone 13): the Filters sheet, Classes | Charts tabs, no sideways scrolling.
 // Usage: node tests/ui.mjs     Screenshots go to tests/screenshots/ (git-ignored).
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, mkdirSync } from 'node:fs';
 import { extname, join, dirname } from 'node:path';
@@ -53,7 +54,7 @@ const ok = (cond, what) => { if (cond) { passes++; console.log('  ✓', what); }
 
 // The fake Worker. mode: 'ok' | 'denied' | 'expired' | 'down'. Records each catalog request's If-None-Match and answer.
 function fakeWorker(ctx) {
-  const st = { mode: 'ok', calls: [], tag: TAG, designer: true, saves: [], challenges: new Map(), refuse: null, rides: new Map(), marks: new Set(), markCalls: [], failMark: 0, syncedAt: null, posts: [], failRides: 0 };
+  const st = { mode: 'ok', calls: [], tag: TAG, designer: true, saves: [], challenges: new Map(), refuse: null, rides: new Map(), marks: new Set(), markCalls: [], failMark: 0, syncedAt: null, posts: [], failRides: 0, rideGets: 0, opens: [] };
   ctx.route('https://accounts.google.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
   ctx.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
   ctx.route('https://fonts.gstatic.com/**', (r) => r.abort());
@@ -65,7 +66,13 @@ function fakeWorker(ctx) {
     const prog = /^\/library\/api\/challenges\/(\w+)\/progress$/.exec(url.pathname);
     if (prog) {
       const c = st.challenges.get(prog[1]);
-      return say(200, { ok: true, challenge: { id: c.id, name: c.name }, classes: c.ids, rides: c.ids.filter((x) => st.rides.has(x)).map((x) => [x, ...st.rides.get(x)]), marks: c.ids.filter((x) => st.marks.has(x)) });
+      // The Worker's stamps, made from the data itself here: only what the page doesn't hold is sent.
+      const stamp = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
+      const stamps = { classes: stamp([c.id, c.version]), rides: stamp([[...st.rides], [...st.marks]]) }, q = url.searchParams;
+      const sameList = q.get('classes') === stamps.classes, same = sameList && q.get('rides') === stamps.rides;
+      st.opens.push(same ? 'same' : sameList ? 'mine' : 'all');
+      return say(200, { ok: true, challenge: { id: c.id, name: c.name }, stamps, ...(sameList ? {} : { classes: c.ids }),
+        ...(same ? {} : { rides: c.ids.filter((x) => st.rides.has(x)).map((x) => [x, ...st.rides.get(x)]), marks: c.ids.filter((x) => st.marks.has(x)) }) });
     }
     const mk = /^\/library\/api\/marks\/(\w+)$/.exec(url.pathname);
     if (mk) {
@@ -76,6 +83,7 @@ function fakeWorker(ctx) {
     }
     if (url.pathname === '/library/api/rides') {
       if (st.mode === 'expired') return say(401, { ok: false, error: 'SIGNIN_EXPIRED' });
+      if (req.method() === 'GET') st.rideGets++;
       if (req.method() === 'GET') return say(200, { ok: true, count: st.rides.size, marks: st.marks.size, syncedAt: st.syncedAt });
       if (req.method() === 'DELETE') { const deleted = st.rides.size, marks = st.marks.size; st.rides.clear(); st.marks.clear(); st.syncedAt = null; return say(200, { ok: true, deleted, marks }); }
       if (st.failRides) { st.failRides--; return say(500, { ok: false, error: 'Something went wrong.' }); }
@@ -83,7 +91,7 @@ function fakeWorker(ctx) {
       st.posts.push(rides);
       for (const [id, a, b] of rides) { const w = st.rides.get(id); if (!w || a < w[0] || b > w[1]) { changed++; st.rides.set(id, w ? [Math.min(a, w[0]), Math.max(b, w[1])] : [a, b]); } }
       st.syncedAt = '2026-12-22T20:00:00.000Z';
-      return say(200, { ok: true, hadRides, changed, syncedAt: st.syncedAt });
+      return say(200, { ok: true, hadRides, changed, count: st.rides.size, marks: st.marks.size, syncedAt: st.syncedAt });
     }
     const ch = /^\/library\/api\/challenges(?:\/(\w+))?$/.exec(url.pathname);
     if (ch) {
@@ -278,14 +286,35 @@ async function trackingTests(ctx, page, st) {
   await page.click('#dItems .ditem');
   await page.waitForSelector('#vList li');
   ok((await page.textContent('#vDone')) === '4/249', 'opened again: the mark is kept');
+  ok(st.opens[0] === 'all' && st.opens.at(-1) === 'mine', 'opened again after a mark: only my rides and marks are sent, not the class list');
+  await page.click('#vBack');
+  await page.click('#dItems .ditem');
+  await page.waitForSelector('#vList li');
+  ok(st.opens.at(-1) === 'same' && (await page.textContent('#vDone')) === '4/249' && await page.locator('#vList span.mk.ok').count() === 3 && await page.locator('#vList button.mk[aria-pressed="true"]').count() === 1,
+    'opened with nothing changed: nothing is sent, and the score, rides and mark are all there');
+  await page.reload();
+  await page.click('#challengesBtn');
+  await page.click('#dItems .ditem');
+  await page.waitForSelector('#vList li');
+  ok(st.opens.at(-1) === 'same' && (await page.textContent('#vDone')) === '4/249', 'after a reload too');
+  // Another rider in this browser saw a newer class list: my copy of my rides belongs to the older one, so it's asked for again.
+  await page.evaluate(async () => {
+    const c = await caches.open('cyclinglibrary-progress'), url = (await c.keys()).find((r) => r.url.includes('/mine?')).url, mine = await (await c.match(url)).json();
+    await c.put(url, new Response(JSON.stringify({ ...mine, of: 'older', rides: [] })));
+  });
+  await page.click('#vBack');
+  await page.click('#dItems .ditem');
+  await page.waitForSelector('#vList li');
+  ok(st.opens.at(-1) === 'mine' && (await page.textContent('#vDone')) === '4/249', 'rides kept from an older class list are not used with a newer one');
   await page.click('#vBack');
   ok(await page.isVisible('#listWrap') && await count(page) === visibleCount(), 'All challenges: browsing is back');
   // The next sync: only the newest page, a week back, saved without asking.
-  p.workouts.unshift(w(live[4], T0 + DAY)); p.broken = []; st.posts.length = 0;
+  p.workouts.unshift(w(live[4], T0 + DAY)); p.broken = []; st.posts.length = 0; const getsBefore = st.rideGets;
   await sync();
   await note('Synced');
   ok(p.pages.length === 1 && st.posts.flat().length === 4 && st.posts.flat().some((r) => r[0] === live[4][F.id]), 'the next sync reads one page and sends the last week');
   ok((await page.textContent('#rNote')).includes('4 classes read, 1 new'), 'and saves it without asking');
+  ok(st.rideGets === getsBefore, 'the total comes with the answer to the sync: no second call');
   // Another Peloton account in the same browser
   p.name = 'SomeoneElse'; st.posts.length = 0;
   await sync();
@@ -300,6 +329,7 @@ async function trackingTests(ctx, page, st) {
   await page.click('#rDelete');
   await note('Deleted: 227 classes and 1 hand mark');
   ok(st.rides.size === 0 && st.marks.size === 0 && (await page.textContent('#rStatus')) === 'No rides saved yet.' && await page.isHidden('#rDelete') && !(await page.evaluate(() => localStorage.getItem('cyclingLibraryPeloton'))), 'Delete my rides: gone here and there, and the Peloton name forgotten');
+  ok(!(await page.evaluate(() => caches.has('cyclinglibrary-progress'))), 'and the copies of opened challenges with my rides in them');
   await sync();
   await page.click('#rYes');
   await note('only your newest rides');
@@ -629,7 +659,7 @@ try {
   await page.waitForSelector('#work:not([hidden])');
   await page.click('#signOutBtn');
   await page.waitForSelector('#gateSignin:not([hidden])');
-  ok(!(await page.evaluate(() => localStorage.getItem('rpzToken'))), 'Sign out: session removed');
+  ok(!(await page.evaluate(() => localStorage.getItem('rpzToken'))) && !(await page.evaluate(() => caches.has('cyclinglibrary-progress'))), 'Sign out: session and the copies of my rides removed');
   ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.join('; ') : ''));
   await ctx.close();
 

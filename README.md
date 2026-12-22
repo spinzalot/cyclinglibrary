@@ -24,7 +24,7 @@ browser, so browsing sends nothing to the Worker; only challenges and My rides d
 | `rides.js` | My rides: takes a Library Sync out of the address (`#ls=…`), asks whose Peloton account it is, saves it in parts, reads a workouts file, deletes |
 | `csv.js` | A Peloton workouts file matched to the catalog, in the browser (the rules of rpz-worker's `src/rpz/match.ts`) |
 | `bookmark.js` | The Library Sync bookmark. **Built: don't edit.** Change `tools/library-sync.js`, then `sh tools/build-library-sync.sh` (fails at 5,000 characters, where Chrome on Android cuts) |
-| `auth.js` | Sign-in (Google or Discord, through rpz-worker; the shared `rpzToken`, so one sign-in covers RPZ Challenges, the Planner and this page) and the catalog's browser cache (Cache Storage, under its ETag, revalidated with `If-None-Match`) |
+| `auth.js` | Sign-in (Google or Discord, through rpz-worker; the shared `rpzToken`, so one sign-in covers RPZ Challenges, the Planner and this page) and the browser's copies: the catalog (Cache Storage, under its ETag, revalidated with `If-None-Match`) and each opened challenge (its classes, and apart from them my rides and marks, under the Worker's stamps; `challengeProgress()`) |
 | `help.html` | Help topics (ids `h-…`), shown in the in-page Help screen by the ? buttons; also opens on its own |
 | `favicon.svg`, `apple-touch-icon.png` | Tab and home-screen icon |
 | `tests/` | `make-catalog.mjs` (a made-up catalog in the Worker's shape), `ui.mjs` (Playwright, fake API, desktop and iPhone) |

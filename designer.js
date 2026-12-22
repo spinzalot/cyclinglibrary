@@ -4,7 +4,7 @@
 // same code the weekly refresh uses (challenge-rules.js); a save sends the definition and the classes it gives.
 // Every tester gets the panel too (21f): the list, a challenge's progress with their rides, and My rides (rides.js);
 // only designers get New challenge and Edit.
-import { resolve, ruleTest, checkDefinition, MAX_CLASSES } from './challenge-rules.js?v=2026-12-22.4';
+import { resolve, ruleTest, checkDefinition, MAX_CLASSES } from './challenge-rules.js?v=2026-12-22.5';
 
 const DRAFT_KEY = 'cyclingLibraryDraft';
 const $ = id => document.getElementById(id);
@@ -13,7 +13,7 @@ const plural = (n, one, many = one + 's') => `${n.toLocaleString('en-US')} ${n =
 /**
  * page: { esc, api(method, path, body), tag(), classes(): every class as challenge-rules.js takes it plus `purged`,
  *   index(id): its place in the catalog, getFilters(): the filters in use as a rule, setFilters(rule | null), words(rule): [text],
- *   render(): draw the page again, mayDesign(), item(i): a class for progress.js,
+ *   progressOf(id): a challenge's {challenge, classes, rides, marks}, render(): draw the page again, mayDesign(), item(i): a class for progress.js,
  *   rides: rides.js's panel, progress: progress.js's }
  */
 export function makeDesigner(page) {
@@ -68,7 +68,7 @@ export function makeDesigner(page) {
   const loadList = () => call(async () => { list = (await page.api('GET', '/challenges')).challenges; });
   /** A challenge's progress (progress.js). Classes Peloton removed count only when done, so a ride never disappears. */
   const openView = id => call(async () => {
-    const p = await page.api('GET', `/challenges/${id}/progress`), marks = new Set(p.marks), rode = new Map(p.rides.map(([c, a, b]) => [c, [a, b]]));
+    const p = await page.progressOf(id), marks = new Set(p.marks), rode = new Map(p.rides.map(([c, a, b]) => [c, [a, b]]));
     const items = p.classes.map(c => page.index(c)).filter(i => i !== undefined).map(i => page.item(i)).map(c => ({ ...c, rode: rode.get(c.id) || null, marked: marks.has(c.id) }));
     view = { id: p.challenge.id };
     note = null;

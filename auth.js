@@ -10,7 +10,7 @@ export const GOOGLE_CLIENT = '971118752046-16hom4b3b76gqamdhhi7tjahdjb8ri59.apps
 const DISCORD_CLIENT = '1574563901864157224';
 const DISCORD_REDIRECT = 'https://spinzalot.github.io/cyclinglibrary/';   // also in the Worker's DISCORD_EXTRA_REDIRECT_URIS
 const TOKEN_KEY = 'rpzToken';
-const CACHE_NAME = 'cyclinglibrary-catalog';
+const CACHE_NAME = 'cyclinglibrary-catalog', PROGRESS_CACHE = 'cyclinglibrary-progress';
 
 // A failed call: status 401 (signed out or expired), 403 (not on the testers list; body has riderId and name), others.
 export class ApiError extends Error {
@@ -69,9 +69,10 @@ export function finishDiscord() {
   return signIn('discord', { code: q.get('code'), redirectUri: DISCORD_REDIRECT });
 }
 
-export function signOut() {
+export async function signOut() {
   saveToken(null);
   try { window.google?.accounts.id.disableAutoSelect(); } catch (e) {}
+  await forgetProgress();
 }
 
 // The whole library. A copy is kept in the browser's Cache Storage under its ETag (a hash of the content) and sent
@@ -112,3 +113,28 @@ export async function api(token, method, path, body) {
   if (!j.ok) throw new ApiError(res.status, j);
   return j;
 }
+
+// A challenge's classes, my rides of them and my marks. A copy is kept in the browser, the class list (the same for
+// everyone) apart from my part of it, each under the stamp the Worker gave it. The stamps go along with the next request,
+// and the Worker sends only what has changed since: usually nothing. Always asks, so what's shown is never old.
+const readJson = async (cache, url) => { try { return await (await cache.match(url))?.json() || null; } catch (e) { return null; } };
+export async function challengeProgress(token, id) {
+  const path = `/challenges/${id}/progress`, classesUrl = LIBRARY_API + path + '/classes', mineUrl = LIBRARY_API + path + '/mine?rider=' + encodeURIComponent(riderOf(token));
+  let cache = null, list = null, mine = null;
+  try { cache = await caches.open(PROGRESS_CACHE); } catch (e) {}   // no Cache Storage: everything is sent every time
+  if (cache) [list, mine] = await Promise.all([readJson(cache, classesUrl), readJson(cache, mineUrl)]);
+  if (mine && mine.of !== list?.stamp) mine = null;   // my rides of an older class list (another rider here has seen the newer one)
+  const held = new URLSearchParams({ ...(list ? { classes: list.stamp } : {}), ...(mine ? { rides: mine.stamp } : {}) });
+  const p = await api(token, 'GET', path + (list ? '?' + held : ''));
+  const newList = p.classes ? { stamp: p.stamps?.classes, classes: p.classes } : list;
+  const newMine = p.rides ? { stamp: p.stamps?.rides, of: p.stamps?.classes, rides: p.rides, marks: p.marks } : mine;
+  if (cache && p.stamps) {
+    try {
+      if (newList !== list) await cache.put(classesUrl, new Response(JSON.stringify(newList)));
+      if (newMine !== mine) await cache.put(mineUrl, new Response(JSON.stringify(newMine)));
+    } catch (e) { /* storage full: sent again next time */ }
+  }
+  return { challenge: p.challenge, classes: newList.classes, rides: newMine.rides, marks: newMine.marks };
+}
+/** Forgets those copies: on signing out, and with Delete my rides. */
+export async function forgetProgress() { try { await caches.delete(PROGRESS_CACHE); } catch (e) {} }

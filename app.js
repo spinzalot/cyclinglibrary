@@ -1,14 +1,14 @@
 // The Cycling Library browser (rpz-worker docs/library/LIBRARY.md, FEATURES 21b). Signs in, gets the catalog
 // (auth.js keeps it in Cache Storage under its ETag), unpacks it into one array per field, then filters, counts and
 // draws in the browser: nothing is sent to the Worker while browsing.
-import * as auth from './auth.js?v=2026-12-22.4';
-import { makeDesigner } from './designer.js?v=2026-12-22.4';
-import { makeProgress } from './progress.js?v=2026-12-22.4';
-import { makeRides, takeSync } from './rides.js?v=2026-12-22.4';
+import * as auth from './auth.js?v=2026-12-22.5';
+import { makeDesigner } from './designer.js?v=2026-12-22.5';
+import { makeProgress } from './progress.js?v=2026-12-22.5';
+import { makeRides, takeSync } from './rides.js?v=2026-12-22.5';
 
 takeSync();   // a Library Sync hand-off in the address, before anything else reads it
 
-export const PAGE_VERSION = '2026-12-22.4';   // change with every ?v= (index.html, the imports here, in designer.js and in rides.js)
+export const PAGE_VERSION = '2026-12-22.5';   // change with every ?v= (index.html, the imports here, in designer.js and in rides.js)
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = n => n.toLocaleString('en-US');
@@ -188,7 +188,7 @@ function render() {
 // ---------------- the challenge designer (designer.js) ----------------
 let mayDesign = false, catalogTag = '', ruleRows = null, rowAt = null;
 const rides = makeRides({
-  esc, api: (method, path, body) => auth.api(session, method, path, body), rider: () => auth.riderOf(session),
+  esc, api: (method, path, body) => auth.api(session, method, path, body), rider: () => auth.riderOf(session), forgetProgress: auth.forgetProgress,
   signedOut: () => showSignin('Your sign-in expired. Please sign in again; a sync that wasn’t saved is kept.'),
   classes: () => Array.from({ length: D.n }, (_, i) => ({ id: D.id[i], title: D.title[i], ins: D.insNames[D.ins[i]], aired: D.aired[i], min: D.min[i] })),
 });
@@ -198,7 +198,7 @@ const designer = makeDesigner({
   // One type per class, so the grid adds up: RPZ's, else Peloton's first ("Music (Cycling)" → "Music").
   item: i => ({ id: D.id[i], title: D.title[i], ins: D.insNames[D.ins[i]], aired: D.aired[i], min: D.min[i], gone: !!D.purged[i],
     type: D.rpzList[D.rpz[i]] || (D.typeNames[D.types[i][0]] || 'Other').replace(/ \(Cycling\)$/, '') }),
-  esc, api: (method, path, body) => auth.api(session, method, path, body), tag: () => catalogTag,
+  esc, api: (method, path, body) => auth.api(session, method, path, body), progressOf: id => auth.challengeProgress(session, id), tag: () => catalogTag,
   signedOut: () => showSignin('Your sign-in expired. Please sign in again; your changes are kept.'),
   classes() {
     return ruleRows ||= Array.from({ length: D.n }, (_, i) => ({ id: D.id[i], key: D.key[i], ins: D.insNames[D.ins[i]], types: D.types[i].map(t => D.typeNames[t]),
@@ -510,9 +510,9 @@ async function start(token) {
   designer.start();
   if (rides.hasSync()) designer.toRides(); else render();
 }
-async function signOut() { designer.forget(); rides.forget(); auth.signOut(); location.reload(); }
+async function signOut() { designer.forget(); rides.forget(); await auth.signOut(); location.reload(); }
 $('signOutBtn').onclick = signOut;
-$('deniedOut').onclick = () => { auth.signOut(); location.reload(); };   // keeps a sync that's waiting: it may be the other account's
+$('deniedOut').onclick = async () => { await auth.signOut(); location.reload(); };   // keeps a sync that's waiting: it may be the other account's
 $('retryBtn').onclick = () => { const t = auth.loadToken(); t ? start(t) : showSignin(); };
 $('discordBtn').onclick = () => auth.discordStart();
 

@@ -1,8 +1,8 @@
 // My rides (FEATURES 21f; rpz-worker docs/library/LIBRARY.md section 10): the Library Sync bookmark's hand-off, the
 // workouts file, what's stored, and deleting it. A sync arrives in the address (#ls=…), which browsers never send
 // anywhere; it's kept in this browser until the Worker has saved it, so signing in or a lost connection loses nothing.
-import { LIBRARY_SYNC } from './bookmark.js?v=2026-12-22.4';
-import { matchCsv } from './csv.js?v=2026-12-22.4';
+import { LIBRARY_SYNC } from './bookmark.js?v=2026-12-22.5';
+import { matchCsv } from './csv.js?v=2026-12-22.5';
 
 const WAITING = 'cyclingLibraryRides', NAME = 'cyclingLibraryPeloton', PART = 2000;   // the Worker takes 2,000 classes a call
 const $ = id => document.getElementById(id);
@@ -30,7 +30,7 @@ export async function readSync(text) {
   return { rides, full: p.get('f') === '1', name: (p.get('u') || '').slice(0, 60), skipped: Number(p.get('k')) || 0 };
 }
 
-/** page: { esc, api(method, path, body), signedOut(), rider(): my rider id, classes(): [{id, title, ins, aired, min}], render() } */
+/** page: { esc, api(method, path, body), signedOut(), forgetProgress(), rider(): my rider id, classes(): [{id, title, ins, aired, min}], render() } */
 export function makeRides(page) {
   const { esc } = page;
   let me = null, busy = '', note = null, sync = null, left = null, loadFailed = false;   // me: {count, syncedAt}; sync: a hand-off to confirm; left: a file's unmatched rides
@@ -51,12 +51,13 @@ export function makeRides(page) {
   const load = () => call('Loading…', async () => { loadFailed = true; me = await page.api('GET', '/rides'); loadFailed = false; });
   /** Sends the rides in parts. {had: any stored before, changed: new or ridden again}. */
   async function send(rides) {
-    let had = null, changed = 0;
+    let had = null, changed = 0, now = null;
     for (let i = 0; i === 0 || i < rides.length; i += PART) {
       const r = await page.api('POST', '/rides', { rides: rides.slice(i, i + PART) });
       had ??= r.hadRides; changed += r.changed;
+      now = { count: r.count, marks: r.marks, syncedAt: r.syncedAt };
     }
-    me = await page.api('GET', '/rides');
+    me = now;   // the last part's answer has the totals, so nothing more to ask
     return { had, changed };
   }
   const saveSync = () => call('Saving your rides…', async () => {
@@ -91,6 +92,7 @@ export function makeRides(page) {
     if (!confirm('Delete all your rides from the Cycling Library, and the classes you marked by hand? Your Peloton account isn’t touched.')) return;
     call('Deleting…', async () => {
       const { deleted, marks } = await page.api('DELETE', '/rides');
+      await page.forgetProgress();
       forget(); left = null; me = { count: 0, marks: 0, syncedAt: null };
       note = { text: `Deleted: ${classes(deleted)}${marks ? ` and ${plural(marks, 'hand mark')}` : ''}. Nothing about your rides is stored here now.` };
     });

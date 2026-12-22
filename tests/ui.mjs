@@ -53,7 +53,7 @@ const ok = (cond, what) => { if (cond) { passes++; console.log('  ✓', what); }
 
 // The fake Worker. mode: 'ok' | 'denied' | 'expired' | 'down'. Records each catalog request's If-None-Match and answer.
 function fakeWorker(ctx) {
-  const st = { mode: 'ok', calls: [], tag: TAG, designer: true, saves: [], challenges: new Map(), refuse: null, rides: new Map(), syncedAt: null, posts: [], failRides: 0 };
+  const st = { mode: 'ok', calls: [], tag: TAG, designer: true, saves: [], challenges: new Map(), refuse: null, rides: new Map(), marks: new Set(), markCalls: [], failMark: 0, syncedAt: null, posts: [], failRides: 0 };
   ctx.route('https://accounts.google.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
   ctx.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
   ctx.route('https://fonts.gstatic.com/**', (r) => r.abort());
@@ -65,12 +65,19 @@ function fakeWorker(ctx) {
     const prog = /^\/library\/api\/challenges\/(\w+)\/progress$/.exec(url.pathname);
     if (prog) {
       const c = st.challenges.get(prog[1]);
-      return say(200, { ok: true, challenge: { id: c.id, name: c.name }, classes: c.ids, rides: c.ids.filter((x) => st.rides.has(x)).map((x) => [x, ...st.rides.get(x)]) });
+      return say(200, { ok: true, challenge: { id: c.id, name: c.name }, classes: c.ids, rides: c.ids.filter((x) => st.rides.has(x)).map((x) => [x, ...st.rides.get(x)]), marks: c.ids.filter((x) => st.marks.has(x)) });
+    }
+    const mk = /^\/library\/api\/marks\/(\w+)$/.exec(url.pathname);
+    if (mk) {
+      if (st.failMark) { st.failMark--; return say(500, { ok: false, error: 'Something went wrong.' }); }
+      const on = req.method() === 'PUT';
+      st.markCalls.push([req.method(), mk[1]]); on ? st.marks.add(mk[1]) : st.marks.delete(mk[1]);
+      return say(200, { ok: true, marked: on });
     }
     if (url.pathname === '/library/api/rides') {
       if (st.mode === 'expired') return say(401, { ok: false, error: 'SIGNIN_EXPIRED' });
-      if (req.method() === 'GET') return say(200, { ok: true, count: st.rides.size, syncedAt: st.syncedAt });
-      if (req.method() === 'DELETE') { const deleted = st.rides.size; st.rides.clear(); st.syncedAt = null; return say(200, { ok: true, deleted }); }
+      if (req.method() === 'GET') return say(200, { ok: true, count: st.rides.size, marks: st.marks.size, syncedAt: st.syncedAt });
+      if (req.method() === 'DELETE') { const deleted = st.rides.size, marks = st.marks.size; st.rides.clear(); st.marks.clear(); st.syncedAt = null; return say(200, { ok: true, deleted, marks }); }
       if (st.failRides) { st.failRides--; return say(500, { ok: false, error: 'Something went wrong.' }); }
       const { rides } = req.postDataJSON(), hadRides = st.rides.size > 0; let changed = 0;
       st.posts.push(rides);
@@ -229,6 +236,30 @@ async function trackingTests(ctx, page, st) {
   await page.click('#dItems .ditem');
   await page.waitForSelector('#vList li');
   ok(await page.isChecked('#vShowDone'), 'Show done is remembered');
+  // Marking by hand
+  await page.uncheck('#vShowDone');
+  const first = page.locator('#vList li').first(), mid = await first.locator('.mk').getAttribute('data-id');
+  st.failMark = 1;
+  await first.locator('.mk').click();
+  await page.waitForSelector('#vNote.bad');
+  ok((await page.textContent('#vDone')) === '3/249' && (await first.locator('.mk').getAttribute('data-id')) === mid && !st.marks.size, 'a mark that can\'t be saved goes back, and says so');
+  await first.locator('.mk').click();
+  ok((await page.textContent('#vDone')) === '4/249' && (await first.locator('.mk').getAttribute('data-id')) !== mid && (await page.textContent('#vNote')).startsWith('Marked done'), 'the circle marks a class done: the score moves and it leaves the to-do list');
+  await page.click('#vNote button');
+  ok((await page.textContent('#vDone')) === '3/249' && (await first.locator('.mk').getAttribute('data-id')) === mid, 'Undo brings it back');
+  await first.locator('.mk').click();
+  await page.waitForFunction(() => document.getElementById('vDone').textContent === '4/249');
+  await page.waitForTimeout(100);
+  ok(st.markCalls.map((c) => c[0]).join() === 'PUT,DELETE,PUT' && st.marks.has(mid), 'quick taps are saved in the order made');
+  await page.check('#vShowDone');
+  await page.click('#vSort [data-by="ridden"]');
+  const fourth = page.locator('#vList li').nth(3);
+  ok(await page.locator('#vList span.mk.ok').count() === 3 && (await fourth.textContent()).includes('marked done by you') && (await fourth.locator('.mk').getAttribute('aria-pressed')) === 'true', 'Show done: the hand mark after the three rides, which have no circle to tap');
+  await page.screenshot({ path: join(shots, 'desktop-marks.png') });
+  await page.click('#vBack');
+  await page.click('#dItems .ditem');
+  await page.waitForSelector('#vList li');
+  ok((await page.textContent('#vDone')) === '4/249', 'opened again: the mark is kept');
   await page.click('#vBack');
   ok(await page.isVisible('#listWrap') && await count(page) === visibleCount(), 'All challenges: browsing is back');
   // The next sync: only the newest page, a week back, saved without asking.
@@ -249,8 +280,8 @@ async function trackingTests(ctx, page, st) {
   // Delete, then an ordinary sync says the older rides are missing; a full read brings them back.
   page.once('dialog', (d) => d.accept());
   await page.click('#rDelete');
-  await note('Deleted: 227 classes');
-  ok(st.rides.size === 0 && (await page.textContent('#rStatus')) === 'No rides saved yet.' && await page.isHidden('#rDelete') && !(await page.evaluate(() => localStorage.getItem('cyclingLibraryPeloton'))), 'Delete my rides: gone here and there, and the Peloton name forgotten');
+  await note('Deleted: 227 classes and 1 hand mark');
+  ok(st.rides.size === 0 && st.marks.size === 0 && (await page.textContent('#rStatus')) === 'No rides saved yet.' && await page.isHidden('#rDelete') && !(await page.evaluate(() => localStorage.getItem('cyclingLibraryPeloton'))), 'Delete my rides: gone here and there, and the Peloton name forgotten');
   await sync();
   await page.click('#rYes');
   await note('only your newest rides');

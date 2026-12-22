@@ -1,8 +1,8 @@
 // My rides (FEATURES 21f; rpz-worker docs/library/LIBRARY.md section 10): the Library Sync bookmark's hand-off, the
 // workouts file, what's stored, and deleting it. A sync arrives in the address (#ls=…), which browsers never send
 // anywhere; it's kept in this browser until the Worker has saved it, so signing in or a lost connection loses nothing.
-import { LIBRARY_SYNC } from './bookmark.js?v=2026-12-22.2';
-import { matchCsv } from './csv.js?v=2026-12-22.2';
+import { LIBRARY_SYNC } from './bookmark.js?v=2026-12-22.3';
+import { matchCsv } from './csv.js?v=2026-12-22.3';
 
 const WAITING = 'cyclingLibraryRides', NAME = 'cyclingLibraryPeloton', PART = 2000;   // the Worker takes 2,000 classes a call
 const $ = id => document.getElementById(id);
@@ -88,11 +88,11 @@ export function makeRides(page) {
     note = { text: `From your file: ${m.matched.toLocaleString('en-US')} of ${plural(m.cycling, 'class ride')} matched the library, ${classes(changed)} new or ridden again.` };
   });
   const remove = () => {
-    if (!confirm('Delete all your rides from the Cycling Library? Your Peloton account isn’t touched.')) return;
+    if (!confirm('Delete all your rides from the Cycling Library, and the classes you marked by hand? Your Peloton account isn’t touched.')) return;
     call('Deleting…', async () => {
-      const { deleted } = await page.api('DELETE', '/rides');
-      forget(); left = null; me = { count: 0, syncedAt: null };
-      note = { text: `Deleted: ${classes(deleted)}. Nothing about your rides is stored here now.` };
+      const { deleted, marks } = await page.api('DELETE', '/rides');
+      forget(); left = null; me = { count: 0, marks: 0, syncedAt: null };
+      note = { text: `Deleted: ${classes(deleted)}${marks ? ` and ${plural(marks, 'hand mark')}` : ''}. Nothing about your rides is stored here now.` };
     });
   };
   function readAll() {
@@ -108,7 +108,7 @@ export function makeRides(page) {
       $('rAskText').innerHTML = (other ? `This sync is from <b>${esc(sync.name || 'an unnamed account')}</b>; your last one here was from <b>${esc(other)}</b>. ` : `This sync is from the Peloton account <b>${esc(sync.name || '(no name)')}</b>. `) +
         `Is that you? It has ${classes(sync.rides.length)}.`;
     }
-    $('rStatus').innerHTML = busy ? esc(busy) : me ? (me.count ? `<b class="num">${me.count.toLocaleString('en-US')}</b> ${me.count === 1 ? 'class' : 'classes'} ridden · last saved ${esc(new Date(me.syncedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}` : 'No rides saved yet.')
+    $('rStatus').innerHTML = busy ? esc(busy) : me ? (me.count ? `<b class="num">${me.count.toLocaleString('en-US')}</b> ${me.count === 1 ? 'class' : 'classes'} ridden · last saved ${esc(new Date(me.syncedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}` : 'No rides saved yet.') + (me.marks ? ` · ${me.marks.toLocaleString('en-US')} marked by hand` : '')
       : loadFailed ? 'Not loaded. <button type="button" class="linkbtn" data-r="load">Try again</button>' : '';
     $('rNote').hidden = !note || !!busy;
     if (note) {
@@ -122,7 +122,7 @@ export function makeRides(page) {
       $('rLeftList').innerHTML = lost.slice(0, 200).map(t => `<li>${esc(t)}</li>`).join('') + (lost.length > 200 ? `<li>and ${(lost.length - 200).toLocaleString('en-US')} more</li>` : '');
     }
     $('rMark').hidden = IPHONE;
-    $('rDelete').hidden = !me?.count;
+    $('rDelete').hidden = !(me?.count || me?.marks);
     for (const b of $('ridesView').querySelectorAll('button, input')) b.disabled = !!busy;
   }
 

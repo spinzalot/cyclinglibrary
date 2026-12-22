@@ -186,7 +186,7 @@ dialog::backdrop { background: rgba(10, 15, 20, .45); }
 main.help > .ptitle { margin: 14px 0 20px; }
 
 /* ---------- the challenge designer (designer.js) ---------- */
-#designer, #dList, #dEdit, #ridesView, #rMark { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+#designer, #dList, #dEdit, #ridesView, #rMark, #rPhone { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 #dEdit h3 { margin-bottom: -4px; }
 #designer p { margin: 0; }
 .dhead { display: flex; align-items: center; gap: 8px; }

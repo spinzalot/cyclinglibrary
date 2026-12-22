@@ -7,7 +7,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Cycling Library">
-<link rel="stylesheet" href="styles.css?v=2026-12-22.7">
+<link rel="stylesheet" href="styles.css?v=2026-12-22.8">
 </head>
 <body class="gated view-list">
 <header class="nav">
@@ -150,6 +150,14 @@
             <a class="btn" href="https://members.onepeloton.com/profile/workouts" target="_blank" rel="noopener">Open Peloton ↗</a>
             <button class="linkbtn" type="button" id="rAll">Read all my rides</button></div>
         </div>
+        <div id="rPhone" hidden>
+          <h3>Library Sync shortcut</h3>
+          <p class="small">Set up once: in Settings › Apps › Shortcuts › Advanced, turn on <b>Allow Running Scripts</b>, then add the shortcut.</p>
+          <div class="dline"><a class="btn mark" id="rShortcut" href="#" target="_blank" rel="noopener">＋ Add Library Sync</a></div>
+          <p class="small">To sync: in <b>Safari</b>, open members.onepeloton.com, signed in. Then ☰ (or •••) › <b>Share</b> › <b>Library Sync</b>.</p>
+          <div class="dline"><button class="btn" type="button" id="rPhoneCopy">Copy Peloton’s address</button>
+            <button class="linkbtn" type="button" id="rPhoneAll">Read all my rides</button></div>
+        </div>
         <h3>Workouts file</h3>
         <p class="small">From Peloton: your profile › Workouts › Download Workouts. The file stays on this device; only the matching classes are sent.</p>
         <div class="dline"><input type="file" id="rFile" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel" hidden aria-label="Your workouts file">
@@ -229,6 +237,6 @@
 </dialog>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script type="module" src="app.js?v=2026-12-22.7"></script>
+<script type="module" src="app.js?v=2026-12-22.8"></script>
 </body>
 </html>

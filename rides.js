@@ -1,13 +1,17 @@
 // My rides (FEATURES 21f; rpz-worker docs/library/LIBRARY.md section 10): the Library Sync bookmark's hand-off, the
 // workouts file, what's stored, and deleting it. A sync arrives in the address (#ls=…), which browsers never send
 // anywhere; it's kept in this browser until the Worker has saved it, so signing in or a lost connection loses nothing.
-import { LIBRARY_SYNC } from './bookmark.js?v=2026-12-22.7';
-import { matchCsv } from './csv.js?v=2026-12-22.7';
+import { LIBRARY_SYNC } from './bookmark.js?v=2026-12-22.8';
+import { matchCsv } from './csv.js?v=2026-12-22.8';
 
 const WAITING = 'cyclingLibraryRides', NAME = 'cyclingLibraryPeloton', PART = 2000;   // the Worker takes 2,000 classes a call
 const $ = id => document.getElementById(id);
 const plural = (n, one, many = one + 's') => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 const classes = n => plural(n, 'class', 'classes');
+// The Library Sync Shortcut's iCloud link (tools/library-sync-shortcut.txt is its code). Each re-share makes a new one.
+// Empty = iPhones are offered the workouts file only.
+const SHORTCUT = '';
+const PELOTON = 'https://members.onepeloton.com/profile/workouts';
 const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent);
 
 let waiting = null;   // the hand-off's text, also in localStorage
@@ -97,8 +101,15 @@ export function makeRides(page) {
       note = { text: `Deleted: ${classes(deleted)}${marks ? ` and ${plural(marks, 'hand mark')}` : ''}. Nothing about your rides is stored here now.` };
     });
   };
+  async function copy(text, said) {
+    try { await navigator.clipboard.writeText(text); note = { text: said }; }
+    catch (e) { note = { bad: true, text: 'Couldn’t copy. Type this in Safari’s address bar: ' + text.replace('https://', '') }; }
+    draw();
+  }
   function readAll() {
-    open('https://members.onepeloton.com/profile/workouts#libfull', '_blank', 'noopener');
+    // On an iPhone a tapped Peloton link opens the Peloton app, so it's copied for Safari's address bar instead.
+    if (IPHONE) return copy(PELOTON + '#libfull', 'Link copied. Paste it in Safari’s address bar, then run Library Sync there to read all your rides.');
+    open(PELOTON + '#libfull', '_blank', 'noopener');
     note = { text: 'Peloton opened in a new tab. Tap the Library Sync bookmark there to read all your rides.' };
     draw();
   }
@@ -123,7 +134,7 @@ export function makeRides(page) {
       $('rLeftSum').textContent = `${plural(lost.length, 'ride')} not matched`;
       $('rLeftList').innerHTML = lost.slice(0, 200).map(t => `<li>${esc(t)}</li>`).join('') + (lost.length > 200 ? `<li>and ${(lost.length - 200).toLocaleString('en-US')} more</li>` : '');
     }
-    $('rMark').hidden = IPHONE;
+    $('rMark').hidden = IPHONE; $('rPhone').hidden = !(IPHONE && SHORTCUT);
     $('rDelete').hidden = !(me?.count || me?.marks);
     for (const b of $('ridesView').querySelectorAll('button, input')) b.disabled = !!busy;
   }
@@ -136,7 +147,9 @@ export function makeRides(page) {
   };
   $('rFile').addEventListener('change', () => { const f = $('rFile').files[0]; $('rFile').value = ''; if (f) saveFile(f); });
   $('rFileBtn').onclick = () => $('rFile').click();
-  $('rAll').onclick = readAll;
+  $('rAll').onclick = $('rPhoneAll').onclick = readAll;
+  if (SHORTCUT) $('rShortcut').href = SHORTCUT;
+  $('rPhoneCopy').onclick = () => copy(PELOTON, 'Link copied. Paste it in Safari’s address bar.');
   $('rDelete').onclick = remove;
   $('rYes').onclick = saveSync;
   $('rNo').onclick = () => { dropWaiting(); sync = null; note = { text: 'Dropped: nothing was saved.' }; draw(); };

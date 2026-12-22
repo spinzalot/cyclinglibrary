@@ -179,6 +179,22 @@ async function trackingTests(ctx, page, st) {
     await page.waitForURL(LIVE + '**');
   };
   const note = (t) => page.waitForFunction((x) => !document.getElementById('rNote').hidden && document.getElementById('rNote').textContent.includes(x), t);
+  // The same code as an Apple Shortcut: iOS defines completion(), which must be called at once
+  const sc = readFileSync(join(root, 'tools/library-sync-shortcut.txt'), 'utf8').trim();
+  ok(code === 'javascript:void(' + sc.replace(/;$/, '') + ')', 'the shortcut is the same code as the bookmark');
+  const sp = await ctx.newPage();
+  const told = async (url) => { await sp.goto(url); return sp.evaluate((c) => { let n = 0; window.completion = () => { n++; }; (0, eval)(c); return [n, document.body.lastElementChild.textContent]; }, sc); };
+  await sp.route('https://example.com/', (r) => r.fulfill({ contentType: 'text/html', body: 'x' }));
+  const away = await told('https://example.com/');
+  ok(away[0] === 1 && away[1].includes('run this shortcut there'), 'the shortcut on another site: says where to run it');
+  await sp.goto('https://members.onepeloton.com/profile/workouts');
+  await sp.evaluate(() => { localStorage.clear(); localStorage.setItem('auth', JSON.stringify({ access_token: 'good' })); });
+  const here = await told('https://members.onepeloton.com/profile/workouts');
+  await sp.waitForURL(LIVE + '**');
+  ok(here[0] === 1 && here[1].includes('Reading'), 'the shortcut on Peloton: tells iOS it is done at once, reads on, and opens the library');
+  await sp.evaluate(() => localStorage.clear());
+  await sp.goto('https://members.onepeloton.com/profile/workouts'); await sp.evaluate(() => localStorage.clear());
+  await sp.close();
   // Arriving signed out: the sync waits through the sign-in.
   await sync();
   await page.waitForSelector('#gateSignin:not([hidden])');
@@ -808,6 +824,8 @@ try {
     ok(!small.length, 'every field is 16px or more, so an iPhone doesn\'t zoom in' + (small.length ? ': ' + small.join() : ''));
     // My rides on an iPhone: the file, not the bookmark
     await p.tap('#dRides');
+    const linked = !/const SHORTCUT = '';/.test(readFileSync(join(root, 'rides.js'), 'utf8'));
+    ok(await p.isVisible('#rPhone') === linked, linked ? 'My rides on an iPhone: the shortcut' : 'My rides on an iPhone: no shortcut offered until it has a link');
     ok(await p.isHidden('#rMark') && await p.isVisible('#rFileBtn') && await p.evaluate(() => document.documentElement.scrollWidth <= screen.width), 'My rides on an iPhone: the workouts file, no bookmark, no sideways scrolling');
     await p.screenshot({ path: join(shots, `phone-${scheme}-rides.png`) });
     ok(!perr.length, 'no page errors' + (perr.length ? ': ' + perr.join('; ') : ''));

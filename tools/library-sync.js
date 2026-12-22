@@ -9,16 +9,21 @@
 // browser; Rides Sync keeps its own) and next time reads back to a week before that. It reads everything the first
 // time, or when the page address has #libfull ("Read all my rides" on the library page).
 //
+// The same code is the "Library Sync" Apple Shortcut (its one action: "Run JavaScript on Webpage", from Safari's Share
+// menu). There iOS defines completion() and stops a script that hasn't called it within a few seconds, so it's called at
+// once and the work carries on in the page, as Rides Sync does.
+//
 // Must stay under 5,000 characters built: Chrome on Android cuts a bookmark there. No percent signs: Safari decodes
 // them in a javascript: bookmark.
 (() => {
-  const L = localStorage, box = document.createElement('div');
+  const SC = typeof completion == 'function', L = localStorage, box = document.createElement('div');
   box.style.cssText = 'position:fixed;z-index:2147483647;inset:12px 12px auto;margin:auto;max-width:440px;padding:14px;background:#fff;color:#111;' +
     'font:16px/1.4 sans-serif;border:2px solid #0e6e7e;border-radius:12px';
   box.onclick = () => box.remove();
   document.body.appendChild(box);
   const say = t => { box.textContent = 'Cycling Library: ' + t; };
-  if (!/(^|\.)onepeloton\.com$/.test(location.hostname)) return say('Open members.onepeloton.com, sign in, then tap this bookmark there.');
+  if (SC) completion();
+  if (!/(^|\.)onepeloton\.com$/.test(location.hostname)) return say('Open members.onepeloton.com, sign in, then ' + (SC ? 'run this shortcut' : 'tap this bookmark') + ' there.');
   // Every sign-in token in the page's storage (an old one can linger): unexpired and newest first; a 401 tries the next.
   const found = [];
   [L, sessionStorage].forEach(st => { for (let i = 0; i < st.length; i++) try {

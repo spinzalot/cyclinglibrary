@@ -209,6 +209,24 @@ async function trackingTests(ctx, page, st) {
   ok((await page.textContent('#vPicked')) === 'All classes' && await items() === 25 && (await page.textContent('#vMore')) === 'Show more (221 more)', 'starts on every class still to do, 25 at a time');
   await page.click('#vMore');
   ok(await items() === 50 && (await page.textContent('#vMore')) === 'Show more (196 more)', 'Show more: 25 more');
+  // The other layouts
+  const insOf = (r) => CAT.instructors[r[F.instructor]];
+  const { shortNames, sidesOf } = await import('../progress.js').catch(() => import('data:text/javascript,' + encodeURIComponent(readFileSync(join(root, 'progress.js'), 'utf8'))));
+  const sn = shortNames(['Sam Yo', 'Sam Lee', 'Denis Morton', 'Ann Bo & Cy Di', 'Multiple Instructors']);
+  ok([...sn.values()].join('|') === 'Sam Y.|Sam L.|Denis|Ann & Cy|Multiple', 'first names, a last initial only where two share one');
+  const mk = (min, type, ins) => ({ min, type, ins }), views = (...a) => sidesOf(a).views.join();
+  ok(views(mk(45, 'PZ', 'A'), mk(45, 'PZE', 'B')) === 'ins-type' && views(mk(45, 'PZ', 'A'), mk(60, 'PZ', 'B')) === 'ins-min' && views(mk(45, 'PZ', 'A'), mk(60, 'PZE', 'A')) === 'min-type' &&
+    views(mk(45, 'PZ', 'A'), mk(45, 'PZ', 'B')) === 'ins-type', 'one length: instructor × type; one type: instructor × length; one instructor: length × type; both one: by instructor');
+  ok(await page.locator('#vViews button').count() === 3 && (await page.locator('#vViews [aria-pressed="true"]').textContent()) === 'Length × type', 'all three vary: a switch, starting on length × type');
+  await page.click('#vViews [data-view="ins-type"]');
+  const byIns = await page.$$eval('#vGrid td button', (bs) => bs.map((b) => [b.dataset.ins, b.dataset.type, b.textContent]));
+  ok(byIns.every(([i, t, x]) => x === pickOf((r) => insOf(r) === i && typeOf(r) === t).join('/')) && byIns.reduce((a, x) => a + +x[2].split('/')[1], 0) === 249, `instructor × type: every tile's score is right (${byIns.length} tiles)`);
+  const i0 = insOf(live[0]), who = pickOf((r) => insOf(r) === i0);
+  await page.click(`#vGrid th button[data-ins="${i0}"]`);
+  ok((await page.textContent('#vPicked')) === i0 && await items() === Math.min(25, who[1] - who[0]), 'an instructor: their classes, the full name over the list');
+  await page.click('#vBack'); await page.click('#dItems .ditem'); await page.waitForSelector('#vGrid td');
+  ok((await page.locator('#vViews [aria-pressed="true"]').textContent()) === 'Instructor × type', 'the layout is remembered for that challenge');
+  await page.click('#vViews [data-view="min-type"]');
   // Corner, tile, row, column
   const [m0, t0] = [minOf(live[0]), typeOf(live[0])], one = pickOf((r) => minOf(r) === m0 && typeOf(r) === t0);
   await tile(m0, t0).click();

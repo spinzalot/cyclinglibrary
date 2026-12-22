@@ -221,6 +221,8 @@ dialog::backdrop { background: rgba(10, 15, 20, .45); }
 #vSplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 #vSplit > div { display: grid; gap: 8px; min-width: 0; }
 .gridwrap { overflow-x: auto; }
+#vViews { justify-self: start; }
+#vGrid thead th button { white-space: normal; }
 #vGrid { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 #vGrid th, #vGrid td { border: 1px solid var(--line); padding: 0; text-align: center; }
 #vGrid th { background: var(--bg); }
@@ -284,6 +286,7 @@ a.mark { background: var(--accent-soft); border-color: var(--accent); color: var
   .listhead { padding: 8px 12px; }
   #vSplit { grid-template-columns: minmax(0, 1fr); }
   #vGrid { font-size: 12px; }
+  #vViews button { padding: 6px 8px; font-size: 13px; }
   #vGrid button { padding: 4px 1px; }
   #vGrid.turned tbody th button { padding-left: 4px; }
   #vGrid .tick { display: none; }   /* green says it; the room goes to the numbers */

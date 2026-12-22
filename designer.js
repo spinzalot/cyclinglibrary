@@ -4,7 +4,7 @@
 // same code the weekly refresh uses (challenge-rules.js); a save sends the definition and the classes it gives.
 // Every tester gets the panel too (21f): the list, a challenge's progress with their rides, and My rides (rides.js);
 // only designers get New challenge and Edit.
-import { resolve, ruleTest, checkDefinition, MAX_CLASSES } from './challenge-rules.js?v=2026-12-22.3';
+import { resolve, ruleTest, checkDefinition, MAX_CLASSES } from './challenge-rules.js?v=2026-12-22.4';
 
 const DRAFT_KEY = 'cyclingLibraryDraft';
 const $ = id => document.getElementById(id);
@@ -72,7 +72,7 @@ export function makeDesigner(page) {
     const items = p.classes.map(c => page.index(c)).filter(i => i !== undefined).map(i => page.item(i)).map(c => ({ ...c, rode: rode.get(c.id) || null, marked: marks.has(c.id) }));
     view = { id: p.challenge.id };
     note = null;
-    page.progress.show(p.challenge.name, items.filter(c => !c.gone || c.rode || c.marked));
+    page.progress.show(p.challenge.id, p.challenge.name, items.filter(c => !c.gone || c.rode || c.marked));
     scrollTo(0, 0);
   });
   const openOne = id => call(async () => {

@@ -1,7 +1,9 @@
 // A challenge's progress (FEATURES 21f), laid out as RPZ Challenges' library grid: a row per class length and a column
 // per type, "5/9" in each tile; a tile, a row, a column or the corner picks the list beside it (25 at a time, Show done,
-// Ridden | Aired). The circle before a class marks it done by hand (gray ✓; a synced ride is green). A challenge with more types than lengths is turned round, types down the side: few narrow columns
-// fit a phone, and long type names get the room.
+// Ridden | Aired). With one length or one type that grid is a single line, so instructors (first names) take its place;
+// when several layouts say something, a switch picks between them, remembered per challenge. Whichever side has more
+// values goes down the page: few narrow columns fit a phone, and long names get the room. The circle before a class
+// marks it done by hand (gray ✓; a synced ride is green).
 const PREFS = 'cyclingLibraryProgress', STEP = 25;
 const RPZ_ORDER = ['PZR', 'PZE', 'PZ', 'PZMax', 'FTP'];   // the beta's order; other types follow, biggest first
 const $ = id => document.getElementById(id);
@@ -10,52 +12,72 @@ const day = s => new Date(s * 1000).toLocaleDateString('en-US', { month: 'short'
 
 /** Ridden, or marked by hand. */
 const isDone = c => !!(c.rode || c.marked);
-/** items: [{id, title, ins, aired, min, type, gone, rode: [first, last] | null, marked}] → {rows, cols, turned, tiles: Map('min|type' → {n, done})} */
-export function gridOf(items) {
-  const count = {}, tiles = new Map();
+/** First names, with a last initial where two instructors share one ("Sam Y."); co-taught: "Ann & Bo". */
+export function shortNames(names) {
+  const first = n => n.includes(' & ') ? n.split(' & ').map(x => x.split(' ')[0]).join(' & ') : n.split(' ')[0] || 'Unknown', seen = {};
+  for (const n of names) seen[first(n)] = (seen[first(n)] || 0) + 1;
+  return new Map(names.map(n => { const f = first(n), last = n.includes(' & ') ? '' : n.split(' ').at(-1); return [n, seen[f] > 1 && last && last !== f ? `${f} ${last[0]}.` : f]; }));
+}
+// The three things a grid can have on its sides, and the layouts, in the order preferred.
+const DIMS = ['min', 'type', 'ins'], VIEWS = { 'min-type': 'Length × type', 'ins-type': 'Instructor × type', 'ins-min': 'Instructor × length' };
+/** items: [{id, title, ins, aired, min, type, gone, rode: [first, last] | null, marked}] → each side's values in order, and
+ *  the layouts worth offering: both sides with more than one value; failing that, the one with the longest side. */
+export function sidesOf(items) {
+  const count = { min: new Map(), type: new Map(), ins: new Map() };
+  for (const c of items) for (const d of DIMS) count[d].set(c[d], (count[d].get(c[d]) || 0) + 1);
+  const rank = t => (RPZ_ORDER.indexOf(t) + 1) || 99, most = d => (a, b) => count[d].get(b) - count[d].get(a) || String(a).localeCompare(String(b));
+  const values = { min: [...count.min.keys()].sort((a, b) => a - b), type: [...count.type.keys()].sort((a, b) => rank(a) - rank(b) || most('type')(a, b)), ins: [...count.ins.keys()].sort(most('ins')) };
+  let views = Object.keys(VIEWS).filter(v => v.split('-').every(d => values[d].length > 1));
+  if (!views.length) views = [Object.keys(VIEWS).reduce((a, b) => { const n = v => Math.max(...v.split('-').map(d => values[d].length)); return n(b) > n(a) ? b : a; })];
+  return { values, views };
+}
+/** One layout: {rows, cols: the side's name, tiles: Map(JSON [row, col] → {n, done})}. */
+export function gridOf(items, view, values) {
+  let [rows, cols] = view.split('-');
+  if (values[cols].length > values[rows].length) [rows, cols] = [cols, rows];
+  const tiles = new Map();
   for (const c of items) {
-    count[c.type] = (count[c.type] || 0) + 1;
-    const k = c.min + '|' + c.type, t = tiles.get(k) || { n: 0, done: 0 };
+    const k = JSON.stringify([c[rows], c[cols]]), t = tiles.get(k) || { n: 0, done: 0 };
     t.n++; if (isDone(c)) t.done++;
     tiles.set(k, t);
   }
-  const rank = t => (RPZ_ORDER.indexOf(t) + 1) || 99;
-  const types = Object.keys(count).sort((a, b) => rank(a) - rank(b) || count[b] - count[a] || a.localeCompare(b));
-  const lens = [...new Set(items.map(c => c.min))].sort((a, b) => a - b), turned = types.length > lens.length;
-  return { rows: turned ? types : lens, cols: turned ? lens : types, turned, tiles };
+  return { rows, cols, tiles };
 }
 
 /** page: { esc, link(id): the class on Peloton, mark(id, on): a promise, signedOut() } */
 export function makeProgress(page) {
   const { esc } = page;
-  let items = [], grid = null, min = null, type = null, limit = STEP, note = null;   // min, type: what's picked; both null = every class
-  let prefs = { showDone: false, by: 'ridden', asc: false };
+  let items = [], id = '', sides = null, view = '', short = null, picked = {}, limit = STEP, note = null;   // picked: {min?, type?, ins?}; empty = every class
+  let prefs = { showDone: false, by: 'ridden', asc: false, views: {} };
   try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem(PREFS)) }; } catch (e) {}
   const keep = () => { try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch (e) {} };
-  const minName = m => m + 'm';
+  const minName = m => m + 'm', label = (d, v) => d === 'min' ? minName(v) : d === 'ins' ? short.get(v) : v;
+  const spoken = (d, v) => d === 'min' ? v + ' min' : v || 'Unknown';
+  const isPicked = c => Object.entries(picked).every(([d, v]) => c[d] === v);
 
   function drawGrid() {
-    const { rows, cols, turned, tiles } = grid, name = (v, isType) => isType ? esc(v) : minName(v);
-    const full = f => items.every(c => !f(c) || isDone(c));
-    const head = (v, isType, scope) => {
-      const on = isType ? type === v && min === null : min === v && type === null, done = full(c => (isType ? c.type : c.min) === v);
-      return `<th scope="${scope}"${done ? ' class="full"' : ''}><button type="button" data-${isType ? 'type' : 'min'}="${esc(v)}" aria-pressed="${on}">${name(v, isType)}${done ? '<span class="tick"> ✓</span>' : ''}</button></th>`;
+    const { rows, cols, tiles } = gridOf(items, view, sides.values), n = Object.keys(picked).length;
+    const head = (d, v, scope) => {
+      const done = items.every(c => c[d] !== v || isDone(c));
+      return `<th scope="${scope}"${done ? ' class="full"' : ''}><button type="button" data-${d}="${esc(v)}" aria-pressed="${n === 1 && picked[d] === v}"${d === 'ins' ? ` title="${esc(v)}"` : ''}>${esc(label(d, v))}${done ? '<span class="tick"> ✓</span>' : ''}</button></th>`;
     };
-    $('vGrid').classList.toggle('turned', turned);
-    $('vGrid').innerHTML = `<thead><tr><th><button type="button" data-all aria-pressed="${min === null && type === null}">All</button></th>${cols.map(v => head(v, !turned, 'col')).join('')}</tr></thead><tbody>` +
-      rows.map(r => `<tr>${head(r, turned, 'row')}${cols.map(c => {
-        const [m, t] = turned ? [c, r] : [r, c], x = tiles.get(m + '|' + t);
+    $('vGrid').classList.toggle('turned', rows !== 'min');   // names down the side: left-aligned
+    $('vGrid').innerHTML = `<thead><tr><th><button type="button" data-all aria-pressed="${!n}">All</button></th>${sides.values[cols].map(v => head(cols, v, 'col')).join('')}</tr></thead><tbody>` +
+      sides.values[rows].map(a => `<tr>${head(rows, a, 'row')}${sides.values[cols].map(b => {
+        const x = tiles.get(JSON.stringify([a, b]));
         if (!x) return '<td class="none"></td>';
-        const one = min === m && type === t, inside = !one && (min === null || min === m) && (type === null || type === t);
-        return `<td class="${x.done === x.n ? 'full ' : ''}${inside ? 'inside' : ''}"><button type="button" data-min="${m}" data-type="${esc(t)}" aria-pressed="${one}" aria-label="${m} min ${esc(t)}: ${x.done} of ${x.n} done">${x.done}/${x.n}</button></td>`;
+        const one = n === 2 && picked[rows] === a && picked[cols] === b, inside = !one && (!(rows in picked) || picked[rows] === a) && (!(cols in picked) || picked[cols] === b);
+        return `<td class="${x.done === x.n ? 'full ' : ''}${inside ? 'inside' : ''}"><button type="button" data-${rows}="${esc(a)}" data-${cols}="${esc(b)}" aria-pressed="${one}" aria-label="${esc(spoken(rows, a))} ${esc(spoken(cols, b))}: ${x.done} of ${x.n} done">${x.done}/${x.n}</button></td>`;
       }).join('')}</tr>`).join('') + '</tbody>';
+    $('vViews').hidden = sides.views.length < 2;
+    $('vViews').innerHTML = sides.views.map(v => `<button type="button" data-view="${v}" aria-pressed="${v === view}">${VIEWS[v]}</button>`).join('');
   }
   function drawList() {
-    const all = items.filter(c => (min === null || c.min === min) && (type === null || c.type === type)), done = all.filter(isDone).length, left = all.length - done;
+    const all = items.filter(isPicked), done = all.filter(isDone).length, left = all.length - done;
     const by = prefs.showDone ? prefs.by : 'aired', dir = prefs.asc ? -1 : 1;
     const list = all.filter(c => prefs.showDone || !isDone(c)).sort((a, b) =>
       (by === 'ridden' && (isDone(b) - isDone(a) || !!b.rode - !!a.rode || (a.rode && dir * (b.rode[1] - a.rode[1])))) || dir * (b.aired - a.aired) || (a.id < b.id ? -1 : 1));
-    $('vPicked').textContent = min === null && type === null ? 'All classes' : [min !== null && minName(min), type].filter(Boolean).join(' ');
+    $('vPicked').textContent = !Object.keys(picked).length ? 'All classes' : ['ins', 'min', 'type'].filter(d => d in picked).map(d => d === 'min' ? minName(picked.min) : picked[d] || 'Unknown').join(' ');
     $('vCounts').innerHTML = !left ? `<b class="ok">All ${fmt(done)} ✓</b> 🎉` : (done ? `<b class="ok">${fmt(done)} ✓</b> · ` : '') + (left === 1 ? 'Just 1 left!' : `${fmt(left)} left!`);
     $('vShowDone').checked = prefs.showDone; $('vShowDone').closest('label').hidden = !done;
     for (const b of $('vSort').children) {
@@ -80,7 +102,7 @@ export function makeProgress(page) {
     $('vNote').hidden = !note;
     if (note) { $('vNote').className = 'dnote' + (note.bad ? ' bad' : ''); $('vNote').innerHTML = esc(note.text) + (note.undo ? ' <button type="button" class="linkbtn">Undo</button>' : ''); }
   }
-  function pick(m, t) { min = m; type = t; limit = STEP; note = null; drawTop(); drawGrid(); drawList(); }
+  function pick(what) { picked = what; limit = STEP; note = null; drawTop(); drawGrid(); drawList(); }
   // Shown at once, put back if the Worker says no. One call at a time, so quick taps are stored in the order made.
   let queue = Promise.resolve();
   function mark(c, on) {
@@ -105,10 +127,17 @@ export function makeProgress(page) {
 
   $('vGrid').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    const m = b.dataset.min === undefined ? null : Number(b.dataset.min), t = b.dataset.type ?? null;
-    pick(m, t);
-    [...$('vGrid').querySelectorAll('button')].find(x => (x.dataset.min ?? null) === (b.dataset.min ?? null) && (x.dataset.type ?? null) === t)?.focus({ preventScroll: true });
+    const what = {};
+    for (const d of DIMS) if (b.dataset[d] !== undefined) what[d] = d === 'min' ? Number(b.dataset.min) : b.dataset[d];
+    pick(what);
+    [...$('vGrid').querySelectorAll('button')].find(x => DIMS.every(d => x.dataset[d] === b.dataset[d]))?.focus({ preventScroll: true });
     if (matchMedia('(max-width: 820px)').matches) $('vSide').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  });
+  $('vViews').addEventListener('click', e => {
+    const v = e.target.closest('button')?.dataset.view; if (!v || v === view) return;
+    view = v; prefs.views = { ...prefs.views, [id]: v }; keep();
+    pick({});
+    $('vViews').querySelector(`[data-view="${v}"]`).focus({ preventScroll: true });
   });
   $('vShowDone').addEventListener('change', () => { prefs.showDone = $('vShowDone').checked; keep(); limit = STEP; drawList(); });
   $('vSort').addEventListener('click', e => {
@@ -120,10 +149,11 @@ export function makeProgress(page) {
 
   return {
     /** Draws a challenge; a different one (or none before) starts with every class picked. */
-    show(name, list) {
-      items = list; grid = gridOf(items);
+    show(challenge, name, list) {
+      items = list; id = challenge; sides = sidesOf(items); short = shortNames(sides.values.ins);
+      view = sides.views.includes(prefs.views?.[id]) ? prefs.views[id] : sides.views[0];
       $('vName').textContent = name;
-      pick(null, null);
+      pick({});
     },
   };
 }

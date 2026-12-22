@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=2026-12-22.3">
+<link rel="stylesheet" href="styles.css?v=2026-12-22.4">
 </head>
 <body class="gated view-list">
 <header>
@@ -109,7 +109,8 @@
         <progress id="vBar" aria-label="Classes done"></progress>
         <p class="small muted" id="vNone">None of these are in your saved rides yet. <button type="button" class="linkbtn" id="vSync">Sync your rides</button></p>
         <div id="vSplit">
-          <div><div class="gridwrap"><table id="vGrid" aria-label="Classes done, by length and type"></table></div>
+          <div><span class="seg" id="vViews" role="group" aria-label="What the grid shows" hidden></span>
+            <div class="gridwrap"><table id="vGrid" aria-label="Classes done"></table></div>
             <p class="small muted">Tap a tile, a row, a column or All to see its classes.</p></div>
           <div id="vSide">
             <div class="dline"><h3 id="vPicked"></h3> <span id="vCounts" aria-live="polite"></span><span class="spacer"></span>
@@ -214,6 +215,6 @@
 </dialog>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script type="module" src="app.js?v=2026-12-22.3"></script>
+<script type="module" src="app.js?v=2026-12-22.4"></script>
 </body>
 </html>

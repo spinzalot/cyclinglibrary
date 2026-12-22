@@ -105,11 +105,20 @@
       <div id="dView" hidden>
         <div class="dhead"><h2><span id="vName"></span><button type="button" class="hq" data-help="h-progress" aria-label="Help with your progress" title="Help with your progress">?</button></h2>
           <button class="btn" type="button" id="vEdit" hidden>Edit</button> <button class="btn" type="button" id="vBack">All challenges</button></div>
-        <p class="dcount" aria-live="polite"><b class="num" id="vDone">0</b> <span id="vOf"></span></p>
+        <p class="dcount"><b class="num" id="vDone">0/0</b> <span class="muted" id="vOf"></span></p>
         <progress id="vBar" aria-label="Classes done"></progress>
         <p class="small muted" id="vNone">None of these are in your saved rides yet. <button type="button" class="linkbtn" id="vSync">Sync your rides</button></p>
-        <div class="dline"><span class="small muted">Show</span>
-          <span class="seg" id="vShow" role="group" aria-label="Which classes to show"><button type="button" data-show="all">All</button><button type="button" data-show="todo">To do</button><button type="button" data-show="done">Done</button></span></div>
+        <div id="vSplit">
+          <div><div class="gridwrap"><table id="vGrid" aria-label="Classes done, by length and type"></table></div>
+            <p class="small muted">Tap a tile, a row, a column or All to see its classes.</p></div>
+          <div id="vSide">
+            <div class="dline"><h3 id="vPicked"></h3> <span id="vCounts" aria-live="polite"></span><span class="spacer"></span>
+              <span class="seg" id="vSort" role="group" aria-label="Sort by"><button type="button" data-by="ridden">Ridden</button><button type="button" data-by="aired">Aired</button></span></div>
+            <label class="showdone"><input type="checkbox" id="vShowDone"> Show done</label>
+            <ul id="vList"></ul>
+            <button class="btn" type="button" id="vMore" hidden>Show more</button>
+          </div>
+        </div>
       </div>
       <div id="ridesView" hidden>
         <div class="dhead"><h2>My rides<button type="button" class="hq" data-help="h-rides" aria-label="Help with syncing your rides" title="Help with syncing your rides">?</button></h2>

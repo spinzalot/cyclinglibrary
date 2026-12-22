@@ -20,6 +20,7 @@ browser, so browsing sends nothing to the Worker; only challenges and My rides d
 | `app.js` | The page: unpacks the catalog into one array per field, filters and counts in one pass, charts, the class list (only rows on screen are drawn), filters kept in the URL's `#`, Help. Bump `PAGE_VERSION` and every `?v=` (index.html, the imports in app.js, designer.js and rides.js) together on each release; the tests check |
 | `designer.js` | The Challenges panel: the list and a challenge's progress for every tester; for designers, rules made from the page's filters, classes added or taken out by hand, the live count, save, the unsaved draft (localStorage `cyclingLibraryDraft`) |
 | `challenge-rules.js` | What a challenge is and which classes are in it. **A copy of rpz-worker's `scripts/lib/challenge-rules.mjs`: change both together** |
+| `progress.js` | A challenge's progress: the length × type grid ("5/9" tiles) and the list for the tile, row, column or corner picked |
 | `rides.js` | My rides: takes a Library Sync out of the address (`#ls=…`), asks whose Peloton account it is, saves it in parts, reads a workouts file, deletes |
 | `csv.js` | A Peloton workouts file matched to the catalog, in the browser (the rules of rpz-worker's `src/rpz/match.ts`) |
 | `bookmark.js` | The Library Sync bookmark. **Built: don't edit.** Change `tools/library-sync.js`, then `sh tools/build-library-sync.sh` (fails at 5,000 characters, where Chrome on Android cuts) |

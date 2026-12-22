@@ -13,13 +13,14 @@ const plural = (n, one, many = one + 's') => `${n.toLocaleString('en-US')} ${n =
 /**
  * page: { esc, api(method, path, body), tag(), classes(): every class as challenge-rules.js takes it plus `purged`,
  *   index(id): its place in the catalog, getFilters(): the filters in use as a rule, setFilters(rule | null), words(rule): [text],
- *   render(): draw the page again, mayDesign(), rides: rides.js's panel }
+ *   render(): draw the page again, mayDesign(), item(i): a class for progress.js,
+ *   rides: rides.js's panel, progress: progress.js's }
  */
 export function makeDesigner(page) {
   const { esc } = page;
   let open = false, list = null, draft = null, busy = false;
   let set = new Set(), byRule = [], live = 0, scope = 'all', editing = -1, note = null;   // note: {text, bad, action, label}
-  let view = null, onRides = false;   // view: a challenge's progress {id, name, live: [ids], gone: [ids], rode: Map(id → [first, last]), show}
+  let view = null, onRides = false;   // view: the challenge whose progress is open {id}
 
   // ---------- the draft: { id, base, name, rules, adds: Set, removes: Set, dirty } ----------
   const definition = () => ({ v: 1, rules: draft.rules, adds: [...draft.adds], removes: [...draft.removes] });
@@ -65,15 +66,15 @@ export function makeDesigner(page) {
     page.render();
   }
   const loadList = () => call(async () => { list = (await page.api('GET', '/challenges')).challenges; });
-  /** A challenge's progress. Classes Peloton removed count only when ridden, so a ride never disappears. */
+  /** A challenge's progress (progress.js). Classes Peloton removed count only when ridden, so a ride never disappears. */
   const openView = id => call(async () => {
     const p = await page.api('GET', `/challenges/${id}/progress`), rode = new Map(p.rides.map(([c, a, b]) => [c, [a, b]]));
-    const all = page.classes(), known = p.classes.filter(c => page.index(c) !== undefined), gone = known.filter(c => all[page.index(c)].purged);
-    view = { id: p.challenge.id, name: p.challenge.name, live: known.filter(c => !all[page.index(c)].purged), gone, rode, show: view?.id === id ? view.show : 'all' };
+    const items = p.classes.map(c => page.index(c)).filter(i => i !== undefined).map(i => page.item(i)).map(c => ({ ...c, rode: rode.get(c.id) || null }));
+    view = { id: p.challenge.id };
     note = null;
-    page.setFilters(null);
+    page.progress.show(p.challenge.name, items.filter(c => !c.gone || c.rode));
+    scrollTo(0, 0);
   });
-  const total = () => view.live.length + view.gone.filter(c => view.rode.has(c)).length;
   const openOne = id => call(async () => {
     const { challenge: c } = await page.api('GET', '/challenges/' + id);
     view = null;
@@ -105,8 +106,9 @@ export function makeDesigner(page) {
   function draw() {
     const el = $('designer');
     el.hidden = !open; $('challengesBtn').setAttribute('aria-expanded', open);
-    document.body.classList.toggle('designing', !!(open && (draft || view)));
-    $('dMini').hidden = !(open && (draft || view));
+    document.body.classList.toggle('designing', !!(open && draft));
+    document.body.classList.toggle('tracking', !!(open && view));   // the grid and its list have the page to themselves
+    $('dMini').hidden = !(open && draft);
     if (!open) return;
     $('dList').hidden = !!(draft || view || onRides); $('dEdit').hidden = !draft; $('dView').hidden = !view; $('ridesView').hidden = !onRides;
     $('dNew').hidden = !page.mayDesign();
@@ -117,15 +119,7 @@ export function makeDesigner(page) {
     }
     if (onRides) return page.rides.draw();
     if (view) {
-      const n = total(), done = view.rode.size;
-      $('vName').textContent = view.name;
-      $('vDone').textContent = done.toLocaleString('en-US');
-      $('vOf').textContent = `of ${plural(n, 'class', 'classes')} done` + (n ? ` · ${done && done < n ? Math.min(99, Math.max(1, Math.round(done / n * 100))) : done ? 100 : 0}%` : '');
-      $('vBar').max = n || 1; $('vBar').value = done;
-      $('vNone').hidden = done > 0;
       $('vEdit').hidden = !page.mayDesign();
-      $('dMini').textContent = `Done: ${done.toLocaleString('en-US')} of ${n.toLocaleString('en-US')}`;
-      for (const b of $('vShow').children) b.setAttribute('aria-pressed', b.dataset.show === view.show);
       for (const id of ['vEdit', 'vBack']) $(id).disabled = busy;
       return;
     }
@@ -163,14 +157,13 @@ export function makeDesigner(page) {
   function toList() {
     view = null; onRides = false; note = null;
     if (!draft && page.mayDesign()) restore();   // an unsaved draft a sync arrived over
-    page.setFilters(null); page.render();
+    page.render();
     if (!list) loadList();
   }
   function toRides() { open = true; view = null; onRides = true; note = null; page.render(); page.rides.open(); }
   $('vBack').onclick = $('rBack').onclick = toList;
   $('dRides').onclick = $('vSync').onclick = toRides;
   $('vEdit').onclick = () => openOne(view.id);
-  $('vShow').addEventListener('click', e => { const b = e.target.closest('[data-show]'); if (b) { view.show = b.dataset.show; page.render(); } });
   $('dNew').onclick = () => { begin({}); note = null; page.render(); $('dName').focus(); };
   $('dName').addEventListener('input', () => { draft.name = $('dName').value.slice(0, 80); draft.dirty = true; store(); draw(); });
   $('dAdd').onclick = () => {
@@ -221,23 +214,12 @@ export function makeDesigner(page) {
     forget() { try { localStorage.removeItem(DRAFT_KEY); } catch (e) {} },
     /** While a challenge is open: which classes the list may show (null = all), and each row's button. */
     mask() {
-      if (open && view) {   // 2: shown even though Peloton removed it (a class you rode)
-        const m = new Uint8Array(page.classes().length), want = c => view.show === 'all' || (view.show === 'done') === view.rode.has(c);
-        for (const c of view.live) if (want(c)) m[page.index(c)] = 1;
-        for (const c of view.gone) if (want(c)) m[page.index(c)] = view.rode.has(c) ? 2 : 1;
-        return m;
-      }
       if (!open || !draft || scope === 'all') return null;
       const ids = scope === 'in' ? [...set] : [...draft.adds, ...draft.removes], m = new Uint8Array(page.classes().length);
       for (const id of ids) { const i = page.index(id); if (i !== undefined) m[i] = 1; }
       return m;
     },
     pick(i, id, title) {
-      if (open && view) {
-        const r = view.rode.get(id); if (!r) return '<span class="rode todo">To do</span>';
-        const day = s => new Date(s * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-        return `<span class="rode"${day(r[0]) !== day(r[1]) ? ` title="First ridden ${day(r[0])}, last ${day(r[1])}"` : ''}>✓ ${day(r[1])}</span>`;
-      }
       if (!open || !draft) return '';
       const isIn = set.has(id), text = isIn ? (draft.adds.has(id) ? '✓ Added' : '✓ In') : draft.removes.has(id) ? 'Removed' : '+ Add';
       return `<button type="button" class="pick${isIn ? ' in' : ''}" data-c="${i}" aria-pressed="${isIn}" aria-label="${isIn ? 'Take out' : 'Add'} ${esc(title)}">${text}</button>`;

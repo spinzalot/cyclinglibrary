@@ -3,6 +3,7 @@
 // draws in the browser: nothing is sent to the Worker while browsing.
 import * as auth from './auth.js?v=2026-12-22.1';
 import { makeDesigner } from './designer.js?v=2026-12-22.1';
+import { makeProgress } from './progress.js?v=2026-12-22.1';
 import { makeRides, takeSync } from './rides.js?v=2026-12-22.1';
 
 takeSync();   // a Library Sync hand-off in the address, before anything else reads it
@@ -139,7 +140,7 @@ export function run() {
     if (min[i] < lo || min[i] > hi || (only && !only[i])) continue;
     for (const w of words) if (!key[i].includes(w)) continue rows;
     const dated = aired[i] >= from && aired[i] < to;
-    if (purged[i] && !F.removed && !(only && only[i] === 2)) { if (dated) removedHere++; continue; }
+    if (purged[i] && !F.removed) { if (dated) removedHere++; continue; }
     let miss = dated ? 0 : 1, which = dated ? -1 : 5;
     if (m.ins && !m.ins[ins[i]]) { if (++miss > 1) continue; which = 0; }
     if (m.type) { let hit = false; for (const t of types[i]) if (m.type[t]) { hit = true; break; } if (!hit) { if (++miss > 1) continue; which = 1; } }
@@ -192,7 +193,10 @@ const rides = makeRides({
   classes: () => Array.from({ length: D.n }, (_, i) => ({ id: D.id[i], title: D.title[i], ins: D.insNames[D.ins[i]], aired: D.aired[i], min: D.min[i] })),
 });
 const designer = makeDesigner({
-  mayDesign: () => mayDesign, rides,
+  mayDesign: () => mayDesign, rides, progress: makeProgress({ esc, link: PELOTON }),
+  // One type per class, so the grid adds up: RPZ's, else Peloton's first ("Music (Cycling)" → "Music").
+  item: i => ({ id: D.id[i], title: D.title[i], ins: D.insNames[D.ins[i]], aired: D.aired[i], min: D.min[i], gone: !!D.purged[i],
+    type: D.rpzList[D.rpz[i]] || (D.typeNames[D.types[i][0]] || 'Other').replace(/ \(Cycling\)$/, '') }),
   esc, api: (method, path, body) => auth.api(session, method, path, body), tag: () => catalogTag,
   signedOut: () => showSignin('Your sign-in expired. Please sign in again; your changes are kept.'),
   classes() {

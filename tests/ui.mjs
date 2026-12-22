@@ -113,7 +113,7 @@ const clickOpt = (page, f, label) => page.locator(`#filters .opt[data-f="${f}"]`
 // Every ?v= names the same release, so a browser never mixes an old file with a new one.
 const versions = ['index.html', 'app.js', 'designer.js', 'rides.js'].flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/\?v=([\d.-]+\d)/g)].map((m) => m[1]));
 const pageVersion = /PAGE_VERSION = '([^']+)'/.exec(readFileSync(join(root, 'app.js'), 'utf8'))[1];
-ok(versions.length === 8 && versions.every((v) => v === pageVersion), `every ?v= is the page version (${pageVersion})`);
+ok(versions.length === 9 && versions.every((v) => v === pageVersion), `every ?v= is the page version (${pageVersion})`);
 // The rules file is shared with rpz-worker (its loader works challenges out with it): the copies must be the same.
 const shared = join(root, '../rpz-worker/scripts/lib/challenge-rules.mjs');
 if (existsSync(shared)) ok(readFileSync(shared, 'utf8') === readFileSync(join(root, 'challenge-rules.js'), 'utf8'), 'challenge-rules.js is the same as rpz-worker\'s');
@@ -141,6 +141,7 @@ async function fakePeloton(ctx, p) {
     return r.fulfill({ status: 200, contentType: TYPES[extname(f)], body: readFileSync(join(root, f)) });
   });
 }
+const visibleCount = () => CAT.rows.filter((r) => !r[F.purged]).length;
 async function trackingTests(ctx, page, st) {
   console.log('Rider tracking');
   // One challenge: 250 classes, two of them removed by Peloton.
@@ -183,17 +184,53 @@ async function trackingTests(ctx, page, st) {
   ok(got.size === 226 && String(got.get(live[0][F.id])) === String([live[0][F.id], T0 - 3 * DAY, T0]) && !got.has(live[3][F.id]), 'sent: every cycling class once, first and last ride; no Just Ride, no run');
   ok((await page.textContent('#rNote')).includes('226 classes read, 226 new') && (await page.textContent('#rNote')).includes('couldn’t return 1 workout'), 'says how many, and that Peloton couldn’t return one workout');
   ok((await page.textContent('#rStatus')).startsWith('226 classes ridden') && !(await page.evaluate(() => localStorage.getItem('cyclingLibraryRides'))), 'My rides shows the total; nothing left waiting');
-  // Progress: 2 live + 1 removed of 249
+  // Progress: 2 live + 1 removed of 249, as the beta's grid. Expected tiles counted here from the catalog.
+  const typeOf = (r) => r[F.rpzType] || CAT.types[r[F.types][0]], minOf = (r) => r[F.durS] / 60;
+  const mine = [...live, gone[0]], doneIds = new Set([live[0], live[1], gone[0]].map((r) => r[F.id]));
+  const pickOf = (f) => { const a = mine.filter(f); return [a.filter((r) => doneIds.has(r[F.id])).length, a.length]; };
+  const tile = (m, t) => page.locator(`#vGrid td button[data-min="${m}"][data-type="${t}"]`);
+  const items = () => page.locator('#vList li a').count();
   await page.click('#rBack');
   await page.click('#dItems .ditem');
   await page.waitForSelector('#dView:not([hidden])');
-  ok((await page.textContent('#vDone')) === '3' && (await page.textContent('#vOf')) === 'of 249 classes done · 1%', 'progress: a removed class counts only because it was ridden (3 of 249)');
-  ok(await count(page) === 249 && await page.isHidden('#vEdit') && await page.isHidden('#vNone'), 'the list shows those 249; no Edit for a tester');
-  await page.click('#vShow [data-show="done"]');
-  ok(await count(page) === 3 && (await page.locator('#list .rode').first().textContent()) === '✓ Dec 1, 2026' && (await page.locator('#list .rode').first().getAttribute('title')).includes('First ridden Nov 28, 2026'), 'Done: the three, with the last day ridden');
-  await page.click('#vShow [data-show="todo"]');
-  ok(await count(page) === 246 && await page.locator('#list .rode:not(.todo)').count() === 0, 'To do: the rest');
+  ok((await page.textContent('#vDone')) === '3/249' && (await page.textContent('#vOf')) === '(1%) · 246 to go', 'progress: a removed class counts only because it was ridden (3 of 249)');
+  ok(await page.isHidden('#vEdit') && await page.isHidden('#vNone') && await page.isHidden('#filters') && await page.isHidden('#listWrap'), 'the grid and its list have the page to themselves; no Edit for a tester');
+  const shown = await page.$$eval('#vGrid td button', (bs) => bs.map((b) => [b.dataset.min, b.dataset.type, b.textContent]));
+  ok(shown.length > 20 && shown.every(([m, t, x]) => x === pickOf((r) => minOf(r) === +m && typeOf(r) === t).join('/')) && shown.reduce((a, x) => a + +x[2].split('/')[1], 0) === 249, `every tile's score is right (${shown.length} tiles, 249 classes)`);
+  const lens = new Set(mine.map(minOf)).size, types = new Set(mine.map(typeOf)).size;
+  ok(await page.locator('#vGrid tbody tr').count() === Math.max(lens, types), `${types} types and ${lens} lengths: the longer list goes down the side`);
+  ok((await page.textContent('#vPicked')) === 'All classes' && await items() === 25 && (await page.textContent('#vMore')) === 'Show more (221 more)', 'starts on every class still to do, 25 at a time');
+  await page.click('#vMore');
+  ok(await items() === 50 && (await page.textContent('#vMore')) === 'Show more (196 more)', 'Show more: 25 more');
+  // Corner, tile, row, column
+  const [m0, t0] = [minOf(live[0]), typeOf(live[0])], one = pickOf((r) => minOf(r) === m0 && typeOf(r) === t0);
+  await tile(m0, t0).click();
+  ok((await page.textContent('#vPicked')) === `${m0}m ${t0}` && (await page.textContent('#vCounts')).startsWith(one[0] + ' ✓') && await items() === Math.min(25, one[1] - one[0]), `a tile: ${m0}m ${t0}, its ${one[1] - one[0]} left`);
+  await page.click(`#vGrid th button[data-min="${m0}"]`);
+  const row = pickOf((r) => minOf(r) === m0);
+  ok((await page.textContent('#vPicked')) === m0 + 'm' && await items() === Math.min(25, row[1] - row[0]) && await page.locator('#vGrid td.inside').count() === shown.filter((x) => +x[0] === m0).length, 'a length: every type of it, its tiles outlined');
+  await page.click(`#vGrid th button[data-type="${t0}"]`);
+  const colm = pickOf((r) => typeOf(r) === t0);
+  ok((await page.textContent('#vPicked')) === t0 && await items() === Math.min(25, colm[1] - colm[0]), 'a type: every length of it');
   await page.screenshot({ path: join(shots, 'desktop-progress.png') });
+  await page.click('#vGrid [data-all]');
+  ok(await page.isDisabled('#vSort [data-by="ridden"]'), 'Ridden is off while done ones are hidden');
+  await page.check('#vShowDone');
+  ok(await page.locator('#vList li.done').count() === 3 && (await page.locator('#vList li').first().textContent()).includes('Ridden Dec 1, 2026, first Nov 28, 2026') && (await page.textContent('#vMore')) === 'Show more (224 more)', 'Show done: last ridden first, with the dates');
+  ok((await page.locator('#vList li').nth(2).textContent()).includes('removed by Peloton'), 'the removed one says so');
+  await page.click('#vSort [data-by="aired"]');
+  const airs = mine.map((r) => r[F.aired]).sort((a, b) => b - a), firstTitle = () => page.locator('#vList li a').first().getAttribute('href');
+  ok((await firstTitle()).endsWith(mine.find((r) => r[F.aired] === airs[0])[F.id]), 'Aired: newest first');
+  await page.click('#vSort [data-by="aired"]');
+  ok((await firstTitle()).endsWith(mine.find((r) => r[F.aired] === airs.at(-1))[F.id]), 'Aired again: oldest first');
+  await page.reload();
+  await page.waitForSelector('#work:not([hidden])');
+  await page.click('#challengesBtn');
+  await page.click('#dItems .ditem');
+  await page.waitForSelector('#vList li');
+  ok(await page.isChecked('#vShowDone'), 'Show done is remembered');
+  await page.click('#vBack');
+  ok(await page.isVisible('#listWrap') && await count(page) === visibleCount(), 'All challenges: browsing is back');
   // The next sync: only the newest page, a week back, saved without asking.
   p.workouts.unshift(w(live[4], T0 + DAY)); p.broken = []; st.posts.length = 0;
   await sync();
@@ -493,7 +530,7 @@ try {
   ok((await page.textContent('#dItems .ditem')).includes(`60+ min PZ${alive(edited).toLocaleString('en-US')} classes`) && await count(page) === visible, 'the list shows it with its count; browsing is back to every class');
   await page.click('#dItems .ditem');
   await page.waitForSelector('#dView:not([hidden])');
-  ok((await page.textContent('#vOf')).startsWith(`of ${alive(edited).toLocaleString('en-US')} classes done`) && await page.isVisible('#vNone'), 'opening one shows its progress; with no rides, a way to sync them');
+  ok((await page.textContent('#vDone')) === `0/${alive(edited).toLocaleString('en-US')}` && await page.isVisible('#vNone'), 'opening one shows its progress; with no rides, a way to sync them');
   await page.click('#vEdit');
   await page.waitForSelector('#dRules .rule');
   ok(await num('#dCount') === alive(edited) && await page.isHidden('#dNote'), 'opened again: the same count');
@@ -542,7 +579,13 @@ try {
   for (const [name, scheme] of [['iPhone 13', 'light'], ['iPhone 13', 'dark']]) {
     console.log(`Phone (${name}, ${scheme})`);
     const pctx = await browser.newContext({ ...devices[name], colorScheme: scheme });
-    fakeWorker(pctx);
+    const pst = fakeWorker(pctx);
+    const some = (f, n) => CAT.rows.filter((r) => !r[F.purged] && f(r)).slice(0, n).map((r) => r[F.id]);
+    const five = [10, 15, 20, 30, 45].map((m) => m * 60);
+    for (const [id, name, ids] of [['c1', 'Many types', some((r) => five.includes(r[F.durS]) && !['PZR', 'FTP'].includes(r[F.rpzType]), 900)], ['c2', 'Many lengths', some((r) => r[F.rpzType] && r[F.durS] >= 900, 600)]]) {
+      pst.challenges.set(id, { id, name, version: 1, classCount: ids.length, savedName: 'Jim', savedAt: '2026-12-21T20:00:00.000Z', definition: {}, ids });
+      ids.slice(0, 250).forEach((x) => pst.rides.set(x, [T0, T0]));
+    }
     await pctx.addInitScript((t) => localStorage.setItem('rpzToken', t), TOKEN);
     const p = await pctx.newPage();
     const perr = [];
@@ -589,10 +632,22 @@ try {
     ok(box.height >= 40 && box.width >= 80, `designer: the add button is big enough to tap (${Math.round(box.width)}×${Math.round(box.height)})`);
     await p.evaluate(() => scrollTo(0, 0));
     await p.screenshot({ path: join(shots, `phone-${scheme}-designer.png`) });
-    // My rides on an iPhone: the file, not the bookmark
+    // A challenge shaped like Leanne's (8 types, 5 lengths) and one with more lengths than types, on a phone
     p.once('dialog', (d) => d.accept());
     await p.tap('#dClose');
-    await p.waitForSelector('#dList:not([hidden])');
+    await p.waitForSelector('#dItems .ditem');
+    for (const [name, down] of [['Many types', 'type'], ['Many lengths', 'min']]) {
+      await p.locator('#dItems .ditem', { hasText: name }).tap();
+      await p.waitForSelector('#dView:not([hidden]) #vGrid td');
+      ok(await p.locator(`#vGrid tbody th button[data-${down}]`).count() > 5 && await p.evaluate(() => { const g = document.querySelector('.gridwrap'); return g.scrollWidth <= g.clientWidth && document.documentElement.scrollWidth <= innerWidth; }), `${name}: ${down === 'type' ? 'types' : 'lengths'} down the side, the grid fits the screen`);
+      await p.screenshot({ path: join(shots, `phone-${scheme}-grid-${down}.png`) });
+      await p.locator('#vGrid td button').first().tap();
+      await p.waitForFunction(() => { const r = document.getElementById('vSide').getBoundingClientRect(); return r.top < innerHeight / 2; });
+      await p.evaluate(() => scrollTo(0, 0));
+      await p.tap('#vBack');
+      await p.waitForSelector('#dItems .ditem');
+    }
+    // My rides on an iPhone: the file, not the bookmark
     await p.tap('#dRides');
     ok(await p.isHidden('#rMark') && await p.isVisible('#rFileBtn') && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'My rides on an iPhone: the workouts file, no bookmark, no sideways scrolling');
     await p.screenshot({ path: join(shots, `phone-${scheme}-rides.png`) });

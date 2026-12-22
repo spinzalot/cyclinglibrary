@@ -23,10 +23,13 @@ export class ApiError extends Error {
 function tokenExp(t) {
   try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).e * 1000; } catch (e) { return 0; }
 }
-/** The rider id inside a session: only to tell accounts apart in this browser (the Worker checks the real one). */
-export function riderOf(t) {
-  try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).r || ''; } catch (e) { return ''; }
+function inside(t) {
+  try { return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))); } catch (e) { return {}; }
 }
+/** The rider id inside a session: only to tell accounts apart in this browser (the Worker checks the real one). */
+export const riderOf = t => inside(t).r || '';
+/** The rider's name inside a session, for the menu. */
+export const nameOf = t => inside(t).n || '';
 // Only an RPZ session counts here (the beta may hold an old Google ID token under the same key).
 export function loadToken() {
   try {

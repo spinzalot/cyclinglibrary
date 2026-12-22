@@ -2,8 +2,8 @@
 // Worker: sign-in states (signed out, not a tester, expired, server down), the catalog cache (a reload sends
 // If-None-Match and gets 304), every filter's matches and counts checked against an independent count in Node, chart
 // taps, the challenge designer (rules, hand picks, live count, save, conflicts, the kept draft), the list drawing only the rows on screen, the Peloton link, sort, filters kept in the URL, Help, sign-out;
-// then the phone layout (iPhone 13): the Filters sheet, Classes | Charts tabs, no sideways scrolling.
-// Usage: node tests/ui.mjs     Screenshots go to tests/screenshots/ (git-ignored).
+// then the phone layout (iPhone 13 and the narrow iPhone SE): the Filters sheet, Classes | Charts tabs, no sideways scrolling.
+// Usage: node tests/ui.mjs [desktop | phone]   (one half only, so the two can run side by side)     Screenshots go to tests/screenshots/ (git-ignored).
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, mkdirSync } from 'node:fs';
@@ -22,7 +22,7 @@ const CAT_JSON = JSON.stringify(CAT);
 const TAG = '"lib-test0001"';
 const WORKER = 'https://rpz-worker.spinzalot88.workers.dev';
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-const TOKEN = 'rpz1.' + b64({ r: 'rider-1', e: Math.floor(Date.now() / 1000) + 86400 }) + '.sig';
+const TOKEN = 'rpz1.' + b64({ r: 'rider-1', n: 'Zoë Rider', e: Math.floor(Date.now() / 1000) + 86400 }) + '.sig';
 
 // ---- an independent count of what the page should show (not the page's code) ----
 const F = Object.fromEntries(CAT.fields.map((f, i) => [f, i]));
@@ -56,8 +56,6 @@ const ok = (cond, what) => { if (cond) { passes++; console.log('  ✓', what); }
 function fakeWorker(ctx) {
   const st = { mode: 'ok', calls: [], tag: TAG, designer: true, saves: [], challenges: new Map(), refuse: null, rides: new Map(), marks: new Set(), markCalls: [], failMark: 0, syncedAt: null, posts: [], failRides: 0, rideGets: 0, opens: [] };
   ctx.route('https://accounts.google.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
-  ctx.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
-  ctx.route('https://fonts.gstatic.com/**', (r) => r.abort());
   ctx.route(WORKER + '/**', async (route) => {
     const req = route.request(), url = new URL(req.url());
     const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'ETag, X-Library-Designer', ...(st.designer ? { 'X-Library-Designer': '1' } : {}) };
@@ -118,6 +116,8 @@ function fakeWorker(ctx) {
   });
   return st;
 }
+/** ☰, then a page of the menu: classes | challenges | rides. */
+const go = async (page, where) => { await page.click('#menuBtn'); await page.click(`#menu #menuPages [data-go="${where}"]`); };
 const count = async (page) => Number((await page.textContent('#matchCount')).replace(/,/g, ''));
 const optCount = async (page, f, label) => {
   const b = page.locator(`#filters .opt[data-f="${f}"]`, { has: page.locator('.ol', { hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) });
@@ -208,13 +208,13 @@ async function trackingTests(ctx, page, st) {
   await page.click('#rBack');
   await page.click('#dItems .ditem');
   await page.waitForSelector('#dView:not([hidden])');
-  ok((await page.textContent('#vDone')) === '3/249' && (await page.textContent('#vOf')) === '(1%) · 246 to go', 'progress: a removed class counts only because it was ridden (3 of 249)');
+  ok((await page.textContent('#vDone')) === '3/249' && (await page.textContent('#vOf')) === '(1%)' && (await page.textContent('#vToGo')).startsWith('246 to go.'), 'progress: a removed class counts only because it was ridden (3 of 249)');
   ok(await page.isHidden('#vEdit') && await page.isHidden('#vNone') && await page.isHidden('#filters') && await page.isHidden('#listWrap'), 'the grid and its list have the page to themselves; no Edit for a tester');
   const shown = await page.$$eval('#vGrid td button', (bs) => bs.map((b) => [b.dataset.min, b.dataset.type, b.textContent]));
   ok(shown.length > 20 && shown.every(([m, t, x]) => x === pickOf((r) => minOf(r) === +m && typeOf(r) === t).join('/')) && shown.reduce((a, x) => a + +x[2].split('/')[1], 0) === 249, `every tile's score is right (${shown.length} tiles, 249 classes)`);
   const lens = new Set(mine.map(minOf)).size, types = new Set(mine.map(typeOf)).size;
-  ok(await page.locator('#vGrid tbody tr').count() === Math.max(lens, types), `${types} types and ${lens} lengths: the longer list goes down the side`);
-  ok((await page.textContent('#vPicked')) === 'All classes' && await items() === 25 && (await page.textContent('#vMore')) === 'Show more (221 more)', 'starts on every class still to do, 25 at a time');
+  ok(await page.locator('#vGrid tbody tr').count() === (types > 7 && types > lens ? types : lens), `${types} types and ${lens} lengths: lengths go down the side unless there are too many types`);
+  ok((await page.textContent('#vPicked')) === 'Classes' && await items() === 25 && (await page.textContent('#vMore')) === 'Show more (221 more)', 'starts on every class still to do, 25 at a time');
   await page.click('#vMore');
   ok(await items() === 50 && (await page.textContent('#vMore')) === 'Show more (196 more)', 'Show more: 25 more');
   // The other layouts
@@ -236,15 +236,17 @@ async function trackingTests(ctx, page, st) {
   ok((await page.locator('#vViews [aria-pressed="true"]').textContent()) === 'Instructor × type', 'the layout is remembered for that challenge');
   await page.click('#vViews [data-view="min-type"]');
   // Corner, tile, row, column
+  const say = (t) => (t === 'PZMax' ? 'PZM' : t);
   const [m0, t0] = [minOf(live[0]), typeOf(live[0])], one = pickOf((r) => minOf(r) === m0 && typeOf(r) === t0);
   await tile(m0, t0).click();
-  ok((await page.textContent('#vPicked')) === `${m0}m ${t0}` && (await page.textContent('#vCounts')).startsWith(one[0] + ' ✓') && await items() === Math.min(25, one[1] - one[0]), `a tile: ${m0}m ${t0}, its ${one[1] - one[0]} left`);
+  ok((await page.textContent('#vPicked')) === `${m0} min ${say(t0)}` && (await page.textContent('#vCounts')).startsWith(one[0] + ' ✓') && await items() === Math.min(25, one[1] - one[0]), `a tile: ${m0} min ${t0}, its ${one[1] - one[0]} left`);
   await page.click(`#vGrid th button[data-min="${m0}"]`);
   const row = pickOf((r) => minOf(r) === m0);
-  ok((await page.textContent('#vPicked')) === m0 + 'm' && await items() === Math.min(25, row[1] - row[0]) && await page.locator('#vGrid td.inside').count() === shown.filter((x) => +x[0] === m0).length, 'a length: every type of it, its tiles outlined');
+  ok((await page.textContent('#vPicked')) === m0 + ' min' && await items() === Math.min(25, row[1] - row[0]) && await page.locator('#vGrid td.inside').count() === shown.filter((x) => +x[0] === m0).length, 'a length: every type of it, its tiles outlined');
   await page.click(`#vGrid th button[data-type="${t0}"]`);
   const colm = pickOf((r) => typeOf(r) === t0);
-  ok((await page.textContent('#vPicked')) === t0 && await items() === Math.min(25, colm[1] - colm[0]), 'a type: every length of it');
+  ok((await page.textContent('#vPicked')) === say(t0) && await items() === Math.min(25, colm[1] - colm[0]), 'a type: every length of it');
+  await page.evaluate(() => scrollTo(0, 0));
   await page.screenshot({ path: join(shots, 'desktop-progress.png') });
   await page.click('#vGrid [data-all]');
   ok(await page.isDisabled('#vSort [data-by="ridden"]'), 'Ridden is off while done ones are hidden');
@@ -258,7 +260,7 @@ async function trackingTests(ctx, page, st) {
   ok((await firstTitle()).endsWith(mine.find((r) => r[F.aired] === airs.at(-1))[F.id]), 'Aired again: oldest first');
   await page.reload();
   await page.waitForSelector('#work:not([hidden])');
-  await page.click('#challengesBtn');
+  await go(page, 'challenges');
   await page.click('#dItems .ditem');
   await page.waitForSelector('#vList li');
   ok(await page.isChecked('#vShowDone'), 'Show done is remembered');
@@ -293,7 +295,8 @@ async function trackingTests(ctx, page, st) {
   ok(st.opens.at(-1) === 'same' && (await page.textContent('#vDone')) === '4/249' && await page.locator('#vList span.mk.ok').count() === 3 && await page.locator('#vList button.mk[aria-pressed="true"]').count() === 1,
     'opened with nothing changed: nothing is sent, and the score, rides and mark are all there');
   await page.reload();
-  await page.click('#challengesBtn');
+  await page.waitForSelector('#work:not([hidden])');
+  await go(page, 'challenges');
   await page.click('#dItems .ditem');
   await page.waitForSelector('#vList li');
   ok(st.opens.at(-1) === 'same' && (await page.textContent('#vDone')) === '4/249', 'after a reload too');
@@ -306,8 +309,33 @@ async function trackingTests(ctx, page, st) {
   await page.click('#dItems .ditem');
   await page.waitForSelector('#vList li');
   ok(st.opens.at(-1) === 'mine' && (await page.textContent('#vDone')) === '4/249', 'rides kept from an older class list are not used with a newer one');
-  await page.click('#vBack');
-  ok(await page.isVisible('#listWrap') && await count(page) === visibleCount(), 'All challenges: browsing is back');
+  // The score card's buttons (21j)
+  await page.click('#vBuddies');
+  ok((await page.textContent('#vSoon')).includes('isn’t in the library yet') && await page.isVisible('#vSoon'), '👥 says buddies aren’t in the library yet');
+  await page.uncheck('#vShowDone');
+  await page.click('#vRecent');
+  const recent = await page.$$eval('#vList li', (l) => l.map((x) => x.textContent));
+  ok(recent.length === 4 && recent[0].includes('Ridden Dec 1, 2026') && recent[3].includes('marked done by you') && await page.isHidden('#vSort') && await page.isHidden('#vSoon'), '📈 lists what’s done, last ridden first, hand marks last');
+  await page.click('#vRecent');
+  ok((await page.textContent('#vPicked')) === 'Classes' && await items() === 25 && !(await page.isChecked('#vShowDone')), '📈 again: back to every class, Show done as it was');
+  await page.click('#vSyncBtn');
+  ok(await page.isVisible('#ridesView') && await page.isHidden('#dView') && (await page.getAttribute('#ridesBtn', 'aria-current')) === 'page', '↻ opens My rides, and the menu says so');
+  // Short type names, explained under the grid, with the full ones for screen readers
+  const { shortTypes, gridOf } = await import('../progress.js').catch(() => import('data:text/javascript,' + encodeURIComponent(readFileSync(join(root, 'progress.js'), 'utf8'))));
+  const odd = ['PZMax', 'PZ', 'Low Impact', 'Power Zone', 'Heart Rate Zone', 'Tabata', 'Tabloid', 'DJ Set', 'Live DJ'], sh = shortTypes(odd);
+  ok(odd.map((t) => sh.get(t)).join() === 'PZM,PZ,LI,PWR,HRZ,TAB,TA2,DS,DJ', 'short type names: the known ones, others by initials or letters, never two the same');
+  const turned = (t, l) => { const v = { type: Array.from({ length: t }, (_, i) => 'T' + i), min: Array.from({ length: l }, (_, i) => i) }; return gridOf([], 'min-type', v).rows; };
+  ok(turned(7, 1) === 'min' && turned(8, 8) === 'min' && turned(8, 6) === 'type', 'lengths down the side; types only with more than 7 of them and more than lengths');
+  await go(page, 'challenges');
+  await page.click('#dItems .ditem');
+  await page.waitForSelector('#vList li');
+  const key = await page.textContent('#vKey'), lit = page.locator('#vGrid th button[data-type="Low Impact"]');
+  ok(key.includes('LI Low Impact') && !key.includes('PZE') && (await lit.textContent()) === 'LI' && (await lit.getAttribute('aria-label')) === 'Low Impact', 'the grid says LI, the line under it Low Impact, and so does a screen reader');
+  const sizes = await page.$$eval('#vGrid td button', (bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), b.scrollWidth > b.clientWidth]; }));
+  ok(Math.max(...sizes.map((x) => x[0])) - Math.min(...sizes.map((x) => x[0])) <= 1 && new Set(sizes.map((x) => x[1])).size === 1 && !sizes.some((x) => x[2]), `every tile is the same size (${sizes[0][0]}×${sizes[0][1]}) and its number fits`);
+  ok(await page.$eval('.gridwrap', (g) => g.scrollWidth <= g.clientWidth), 'a grid with many lengths and types fits its card');
+  await go(page, 'classes');
+  ok(await page.isVisible('#listWrap') && await count(page) === visibleCount() && await page.locator('#list .row').count() > 5 && await page.isHidden('#designer'), '☰ › Classes: browsing is back, the list drawn');
   // The next sync: only the newest page, a week back, saved without asking.
   p.workouts.unshift(w(live[4], T0 + DAY)); p.broken = []; st.posts.length = 0; const getsBefore = st.rideGets;
   await sync();
@@ -376,8 +404,10 @@ async function trackingTests(ctx, page, st) {
 }
 
 const browser = await chromium.launch();
+const PART = process.argv[2];
 try {
   // ================= desktop =================
+  if (PART !== 'phone') {
   console.log('Desktop (1400×900)');
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const st = fakeWorker(ctx);
@@ -389,6 +419,9 @@ try {
   await page.goto(BASE);
   await page.waitForSelector('#gateSignin:not([hidden])');
   ok(await page.isVisible('#discordBtn'), 'signed out: the sign-in screen with Discord');
+  await page.click('#menuBtn');
+  ok((await page.locator('#menu button:visible').allTextContents()).join() === 'spinzalot,Help', 'signed out: the menu has only Help');
+  await page.keyboard.press('Escape');
 
   // Not a tester (403)
   st.mode = 'denied';
@@ -408,7 +441,15 @@ try {
   const visible = expected().length;
   ok(await count(page) === visible, `loads: ${visible} classes shown (removed ones hidden)`);
   ok(st.calls.at(-1).status === 200 && st.calls.at(-1).inm === null, 'first load: a full download (no copy yet)');
-  ok((await page.textContent('#dataStatus')).startsWith(visible.toLocaleString('en-US') + ' classes · newest aired'), 'header: class count and newest air date');
+  ok((await page.textContent('#dataStatus')).startsWith(visible.toLocaleString('en-US') + ' classes tracked · newest aired'), 'under the title: class count and newest air date');
+  // The menu
+  ok(await page.isHidden('#menu') && (await page.textContent('#brand')) === 'spinzalot', 'spinzalot top left; the menu starts closed');
+  await page.click('#menuBtn');
+  ok((await page.locator('#menu button:visible').allTextContents()).join() === 'spinzalot,Classes,Challenges,My rides,Help,Sign out' && (await page.textContent('#who')) === 'Signed in as Zoë Rider', '☰: Classes, Challenges, My rides, Help, who is signed in, Sign out');
+  await page.keyboard.press('Escape');
+  ok(await page.isHidden('#menu') && await page.evaluate(() => document.activeElement.id === 'menuBtn'), 'Escape closes it, back on ☰');
+  await page.click('#menuBtn'); await page.click('#classesTitle');
+  ok(await page.isHidden('#menu'), 'a tap elsewhere closes it');
   const domRows = await page.locator('#list .row').count();
   ok(domRows > 5 && domRows < 80, `list: only rows on screen are drawn (${domRows} of ${visible})`);
   const newest = CAT.rows.find((r) => !r[F.purged]);
@@ -544,7 +585,8 @@ try {
   ok((await page.inputValue('#minLen')) === '' && await count(page) === visible, 'Clear all clears the length limits');
 
   ok(await page.locator('#list .pick').count() === 0, 'no add buttons while just browsing');
-  await page.click('#challengesBtn');
+  await go(page, 'challenges');
+  ok(await page.isHidden('#listWrap') && await page.isHidden('#filters') && await page.isHidden('#classesTitle'), 'Challenges has the page to itself');
   await page.waitForFunction(() => document.getElementById('dItems').textContent.includes('No challenges yet'));
   await page.click('#dNew');
   await page.fill('#dName', '60+ min PZ');
@@ -581,6 +623,13 @@ try {
   ok(await num('#dCount') === alive(either) + 1 && await count(page) === 1, 'putting it back undoes the removal');
   await page.click('#dScope [data-scope="in"]');
   await page.locator('#list .pick', { hasText: '✓ In' }).first().click();
+  // It also survives looking elsewhere
+  await go(page, 'classes');
+  ok(await page.isHidden('#designer') && await page.locator('#list .pick').count() === 0, '☰ › Classes while building: just the class list');
+  await go(page, 'rides');
+  ok(await page.isVisible('#ridesView') && await page.isHidden('#dEdit'), '☰ › My rides while building');
+  await go(page, 'challenges');
+  ok(await page.isVisible('#dEdit') && await num('#dCount') === alive(either) && await page.isVisible('#listWrap') && await page.locator('#list .pick').count() > 0, '☰ › Challenges: the challenge being built is back as it was');
   // The draft survives a reload; nothing was saved yet
   await page.reload();
   await page.waitForSelector('#dEdit:not([hidden])');
@@ -615,7 +664,7 @@ try {
   // Back to the list, open it again, remove a rule, discard
   await page.click('#dClose');
   await page.waitForSelector('#dItems .ditem');
-  ok((await page.textContent('#dItems .ditem')).includes(`60+ min PZ${alive(edited).toLocaleString('en-US')} classes`) && await count(page) === visible, 'the list shows it with its count; browsing is back to every class');
+  ok((await page.textContent('#dItems .ditem')).includes(`60+ min PZ${alive(edited).toLocaleString('en-US')} classes`) && await count(page) === visible, 'the list shows it with its count; the filters are back to every class');
   await page.click('#dItems .ditem');
   await page.waitForSelector('#dView:not([hidden])');
   ok((await page.textContent('#vDone')) === `0/${alive(edited).toLocaleString('en-US')}` && await page.isVisible('#vNone'), 'opening one shows its progress; with no rides, a way to sync them');
@@ -631,21 +680,27 @@ try {
   await page.waitForSelector('#helpView[open] #h-challenges[open]');
   await page.click('#helpClose');
   ok(true, 'Help: the Challenges ? opens its topic');
-  await page.click('#challengesBtn');
-  ok(await page.isHidden('#designer'), 'Challenges closes the panel');
+  await page.click('#brand');
+  ok(await page.isHidden('#designer') && await page.isVisible('#listWrap'), 'spinzalot goes to the classes');
 
-  // A tester who isn't a designer browses, with no Challenges button (and no leftover draft opening the panel)
+  // A tester who isn't a designer browses (and no leftover draft opens the panel)
   st.designer = false;
   await page.evaluate(() => localStorage.setItem('cyclingLibraryDraft', JSON.stringify({ name: 'x', rules: [{ q: 'x' }], adds: [], removes: [], dirty: true })));
   await page.reload();
   await page.waitForSelector('#work:not([hidden])');
-  ok(await page.isVisible('#challengesBtn') && await page.isHidden('#designer') && await count(page) === visible, 'not a designer: the panel starts closed');
+  ok(await page.isVisible('#listWrap') && await page.isHidden('#designer') && await count(page) === visible, 'not a designer: the panel starts closed');
   st.designer = true;
   await page.evaluate(() => localStorage.removeItem('cyclingLibraryDraft'));
 
   st.designer = false;
   await trackingTests(ctx, page, st);
   st.designer = true;
+
+  // Help on its own page
+  await page.goto(BASE + 'help.html');
+  ok(await page.locator('main').count() === 1 && await page.evaluate(() => document.querySelector('h1').getBoundingClientRect().left === document.querySelector('#helpContent details').getBoundingClientRect().left), 'help.html opens on its own');
+  await page.goto(BASE);
+  await page.waitForSelector('#work:not([hidden])');
 
   // Expired sign-in
   st.mode = 'expired';
@@ -657,15 +712,17 @@ try {
   await page.evaluate((t) => localStorage.setItem('rpzToken', t), TOKEN);
   await page.reload();
   await page.waitForSelector('#work:not([hidden])');
+  await page.click('#menuBtn');
   await page.click('#signOutBtn');
   await page.waitForSelector('#gateSignin:not([hidden])');
   ok(!(await page.evaluate(() => localStorage.getItem('rpzToken'))) && !(await page.evaluate(() => caches.has('cyclinglibrary-progress'))), 'Sign out: session and the copies of my rides removed');
   ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.join('; ') : ''));
   await ctx.close();
 
+  }
   // ================= phone =================
-  for (const [name, scheme] of [['iPhone 13', 'light'], ['iPhone 13', 'dark']]) {
-    console.log(`Phone (${name}, ${scheme})`);
+  for (const [name, scheme] of PART === 'desktop' ? [] : [['iPhone 13', 'light'], ['iPhone SE', 'dark']]) {
+    console.log(`Phone (${name}, set to ${scheme})`);
     const pctx = await browser.newContext({ ...devices[name], colorScheme: scheme });
     const pst = fakeWorker(pctx);
     const some = (f, n) => CAT.rows.filter((r) => !r[F.purged] && f(r)).slice(0, n).map((r) => r[F.id]);
@@ -681,7 +738,7 @@ try {
     await p.goto(BASE);
     await p.waitForSelector('#work:not([hidden])');
     ok(!(await p.isVisible('#filters')) && await p.isVisible('#openFilters') && await p.isVisible('#list .row'), 'filters hidden behind the Filters button; the list shows');
-    ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scrolling');
+    ok(await p.evaluate(() => document.documentElement.scrollWidth <= screen.width), 'no sideways scrolling');
     await p.screenshot({ path: join(shots, `phone-${scheme}-list.png`) });
     await p.tap('#openFilters');
     ok(await p.isVisible('#filters.open') && await p.isVisible('#closeFilters'), 'Filters opens full screen');
@@ -694,13 +751,19 @@ try {
     ok(!(await p.isVisible('#filters')) && await count(p) === n && (await p.textContent('#filterBadge')) === '1', 'Show closes it; the count and the Filters badge');
     await p.tap('#tabCharts');
     ok(await p.isVisible('#chIns') && !(await p.isVisible('#listWrap')), 'Charts tab: charts, no list');
-    ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'charts: no sideways scrolling');
+    ok(await p.evaluate(() => document.documentElement.scrollWidth <= screen.width), 'charts: no sideways scrolling');
     await p.screenshot({ path: join(shots, `phone-${scheme}-charts.png`), fullPage: true });
     await p.locator('#chYear .col[data-year="2025"]').tap();
     ok(await count(p) === expected({ ins: [ins], from: '2025-01-01', to: '2025-12-31' }).length, 'tapping a year column filters');
     await p.tap('#tabList');
     ok(await p.isVisible('#list .row') && !(await p.isVisible('#chIns')), 'Classes tab: the list again');
+    ok(await p.evaluate(() => getComputedStyle(document.body).backgroundColor) === 'rgb(245, 245, 245)', `light, on a phone set to ${scheme}`);
+    await p.tap('#menuBtn');
+    ok(await p.evaluate(() => { const r = document.getElementById('menu').getBoundingClientRect(); return r.left >= 0 && r.right <= screen.width && [...document.querySelectorAll('#menu button')].every((b) => b.getBoundingClientRect().height >= 40); }), 'the menu fits, each line big enough to tap');
+    await p.screenshot({ path: join(shots, `phone-${scheme}-menu.png`) });
     await p.tap('#challengesBtn');
+    await p.waitForSelector('#dItems .ditem');
+    await p.screenshot({ path: join(shots, `phone-${scheme}-challenges.png`) });
     await p.tap('#dNew');
     await p.fill('#dName', 'Phone challenge');
     await p.tap('#dAdd');
@@ -708,9 +771,7 @@ try {
     const had = Number((await p.textContent('#dCount')).replace(/,/g, ''));
     await p.locator('#list .pick', { hasText: '✓ In' }).first().tap();
     ok(had === expected({ ins: [ins], from: '2025-01-01', to: '2025-12-31' }).length && Number((await p.textContent('#dCount')).replace(/,/g, '')) === had - 1, 'designer: filters become a rule; a tap takes a class out');
-    ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'designer: no sideways scrolling');
-    const tops = await p.evaluate(() => ['challengesBtn', 'signOutBtn'].map((x) => document.getElementById(x).getBoundingClientRect().top));
-    ok(tops[0] === tops[1], 'header: the buttons stay on one line' + (tops[0] === tops[1] ? '' : ' ' + await p.evaluate(() => [...document.querySelectorAll('header > *')].map((x) => (x.id || x.className || x.tagName) + ' ' + Math.round(x.getBoundingClientRect().width)).join(', '))));
+    ok(await p.evaluate(() => document.documentElement.scrollWidth <= screen.width), 'designer: no sideways scrolling');
     await p.locator('#listWrap').evaluate((x) => scrollTo(0, x.getBoundingClientRect().top + scrollY + 900));
     await p.waitForTimeout(150);
     const mini = await p.locator('#dMini').boundingBox();
@@ -725,19 +786,25 @@ try {
     await p.tap('#dClose');
     await p.waitForSelector('#dItems .ditem');
     for (const [name, down] of [['Many types', 'type'], ['Many lengths', 'min']]) {
+      await p.evaluate(() => scrollTo(0, 0));
       await p.locator('#dItems .ditem', { hasText: name }).tap();
       await p.waitForSelector('#dView:not([hidden]) #vGrid td');
-      ok(await p.locator(`#vGrid tbody th button[data-${down}]`).count() > 5 && await p.evaluate(() => { const g = document.querySelector('.gridwrap'); return g.scrollWidth <= g.clientWidth && document.documentElement.scrollWidth <= innerWidth; }), `${name}: ${down === 'type' ? 'types' : 'lengths'} down the side, the grid fits the screen`);
+      ok(await p.locator(`#vGrid tbody th button[data-${down}]`).count() >= 5 && !(await p.$$eval('#vGrid td button', (bs) => bs.some((b) => b.scrollWidth > b.clientWidth || parseFloat(getComputedStyle(b).fontSize) < 9))) && await p.evaluate(() => { return ['.gridwrap', '#vScore', '#vSide'].every((x) => { const g = document.querySelector(x); return g.scrollWidth <= g.clientWidth; }) && document.documentElement.scrollWidth <= screen.width; }), `${name}: ${down === 'type' ? 'types' : 'lengths'} down the side, the grid fits the screen, its numbers fit their tiles`);
       await p.screenshot({ path: join(shots, `phone-${scheme}-grid-${down}.png`) });
       await p.locator('#vGrid td button').first().tap();
       await p.waitForFunction(() => { const r = document.getElementById('vSide').getBoundingClientRect(); return r.top < innerHeight / 2; });
       await p.evaluate(() => scrollTo(0, 0));
+      for (const v of await p.$$eval('#vViews button', (bs) => bs.map((b) => b.dataset.view))) {
+        await p.tap(`#vViews [data-view="${v}"]`);
+        ok(await p.evaluate(() => { const g = document.getElementById('vScore'); return g.scrollWidth <= g.clientWidth && document.documentElement.scrollWidth <= screen.width; }), `${name}, ${v}: nothing runs off the screen`);
+        await p.screenshot({ path: join(shots, `phone-${scheme}-${down}-${v}.png`), fullPage: false });
+      }
       await p.tap('#vBack');
       await p.waitForSelector('#dItems .ditem');
     }
     // My rides on an iPhone: the file, not the bookmark
     await p.tap('#dRides');
-    ok(await p.isHidden('#rMark') && await p.isVisible('#rFileBtn') && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'My rides on an iPhone: the workouts file, no bookmark, no sideways scrolling');
+    ok(await p.isHidden('#rMark') && await p.isVisible('#rFileBtn') && await p.evaluate(() => document.documentElement.scrollWidth <= screen.width), 'My rides on an iPhone: the workouts file, no bookmark, no sideways scrolling');
     await p.screenshot({ path: join(shots, `phone-${scheme}-rides.png`) });
     ok(!perr.length, 'no page errors' + (perr.length ? ': ' + perr.join('; ') : ''));
     await pctx.close();

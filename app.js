@@ -1,14 +1,14 @@
 // The Cycling Library browser (rpz-worker docs/library/LIBRARY.md, FEATURES 21b). Signs in, gets the catalog
 // (auth.js keeps it in Cache Storage under its ETag), unpacks it into one array per field, then filters, counts and
 // draws in the browser: nothing is sent to the Worker while browsing.
-import * as auth from './auth.js?v=2026-12-22.5';
-import { makeDesigner } from './designer.js?v=2026-12-22.5';
-import { makeProgress } from './progress.js?v=2026-12-22.5';
-import { makeRides, takeSync } from './rides.js?v=2026-12-22.5';
+import * as auth from './auth.js?v=2026-12-22.6';
+import { makeDesigner } from './designer.js?v=2026-12-22.6';
+import { makeProgress } from './progress.js?v=2026-12-22.6';
+import { makeRides, takeSync } from './rides.js?v=2026-12-22.6';
 
 takeSync();   // a Library Sync hand-off in the address, before anything else reads it
 
-export const PAGE_VERSION = '2026-12-22.5';   // change with every ?v= (index.html, the imports here, in designer.js and in rides.js)
+export const PAGE_VERSION = '2026-12-22.6';   // change with every ?v= (index.html, the imports here, in designer.js and in rides.js)
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = n => n.toLocaleString('en-US');
@@ -178,11 +178,11 @@ let session = null;
 function render() {
   run();
   writeHash();
+  designer.draw();   // first: it shows or hides the list drawn below
   renderFilters();
   renderActive();
   renderCharts();
   renderList(true);
-  designer.draw();
 }
 
 // ---------------- the challenge designer (designer.js) ----------------
@@ -462,7 +462,7 @@ function gate(which, msg) {
   if (which === 'loading') $('loadingMsg').textContent = msg || 'Loading…';
   if (which === 'error') $('errorMsg').textContent = msg || '';
   $('emptyState').hidden = false; $('work').hidden = true;
-  document.body.classList.add('gated');
+  document.body.classList.add('gated'); $('menuPages').hidden = true;
 }
 function gateMsg(msg) { $('gateMsg').textContent = msg || ''; $('gateMsg').hidden = !msg; }
 
@@ -475,7 +475,7 @@ function setupGoogle() {   // Google's script loads async; render its button onc
 }
 function showSignin(msg) {
   gate('signin'); gateMsg(msg);
-  $('who').hidden = true; $('signOutBtn').hidden = true; $('challengesBtn').hidden = true; $('dataStatus').textContent = '';
+  $('menuWho').hidden = true; $('menuPages').hidden = true; $('dataStatus').textContent = '';
   setupGoogle();
   if (!googleReady) { const t = setInterval(() => { setupGoogle(); if (googleReady) clearInterval(t); }, 200); setTimeout(() => clearInterval(t), 15000); }
 }
@@ -487,7 +487,7 @@ async function signedIn(sessionPromise) {
 async function start(token) {
   session = token;
   gate('loading', 'Checking your sign-in…');
-  $('signOutBtn').hidden = false;
+  $('who').textContent = auth.nameOf(token) ? `Signed in as ${auth.nameOf(token)}` : 'Signed in'; $('menuWho').hidden = false;
   try {
     const { data, tag, designer: designs } = await auth.catalog(token, m => gate('loading', m));
     gate('loading', 'Getting the classes ready…');
@@ -497,15 +497,14 @@ async function start(token) {
     if (e.status === 403) {
       $('deniedName').textContent = e.body.name || 'Your account';
       $('deniedId').textContent = e.body.riderId || '';
-      $('who').hidden = true;
       return gate('denied');
     }
     return gate('error', e instanceof TypeError ? 'Couldn’t reach the server. Check your connection and try again.' : e.message);
   }
-  $('dataStatus').textContent = `${fmt(D.n - D.removed)} classes${D.newest ? ' · newest aired ' + dateFmt.format(new Date(D.newest * 1000)) : ''}`;
+  $('dataStatus').textContent = `${fmt(D.n - D.removed)} classes tracked${D.newest ? ' · newest aired ' + dateFmt.format(new Date(D.newest * 1000)) : ''}`;
   $('emptyState').hidden = true; $('work').hidden = false;
   document.body.classList.remove('gated');
-  $('challengesBtn').hidden = false;
+  $('menuPages').hidden = false;
   readHash();
   designer.start();
   if (rides.hasSync()) designer.toRides(); else render();
@@ -516,9 +515,19 @@ $('deniedOut').onclick = async () => { await auth.signOut(); location.reload(); 
 $('retryBtn').onclick = () => { const t = auth.loadToken(); t ? start(t) : showSignin(); };
 $('discordBtn').onclick = () => auth.discordStart();
 
+// ---------------- the menu ----------------
+function menu(open) { $('menu').hidden = !open; $('menuBtn').setAttribute('aria-expanded', open); }
+$('menuBtn').onclick = () => menu($('menu').hidden);
+document.addEventListener('click', e => { if (!e.target.closest('#menuBtn')) menu(false); }, true);   // a choice in it, or a tap anywhere else
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('menu').hidden) { menu(false); $('menuBtn').focus(); } });
+$('menu').addEventListener('focusout', e => { if (e.relatedTarget && !e.relatedTarget.closest('#menu, #menuBtn')) menu(false); });
+function go(where) { if (D && !$('work').hidden) ({ classes: designer.toClasses, challenges: designer.toList, rides: designer.toRides })[where](); }
+$('menu').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
+$('brand').addEventListener('click', e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); go('classes'); });
+
 // ---------------- help ----------------
 // help.html holds the text (loaded the first time Help opens). A ? with data-help="h-…" opens Help at that topic;
-// the ? in the header (data-help="") opens it with every topic collapsed. One topic open at a time.
+// Help in the menu (data-help="") opens it with every topic collapsed. One topic open at a time.
 let helpLoaded = null;
 function loadHelp() {
   return helpLoaded || (helpLoaded = fetch('help.html?v=' + PAGE_VERSION).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); }).then(t => {

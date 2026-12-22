@@ -7,20 +7,23 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Cycling Library">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=2026-12-22.5">
+<link rel="stylesheet" href="styles.css?v=2026-12-22.6">
 </head>
 <body class="gated view-list">
-<header>
-  <h1>Cycling Library</h1>
-  <span class="data" id="dataStatus"></span>
-  <span class="spacer"></span>
-  <button class="btn" type="button" id="challengesBtn" aria-expanded="false" aria-controls="designer" hidden>Challenges</button>
-  <button class="btn help-btn" type="button" data-help="" title="Help" aria-label="Help">?</button>
-  <span class="data" id="who" hidden></span>
-  <button class="btn" id="signOutBtn" type="button" hidden>Sign out</button>
+<header class="nav">
+  <a class="brand" id="brand" href="./">spinzalot</a>
+  <button type="button" id="menuBtn" aria-label="Menu" aria-expanded="false" aria-controls="menu">☰</button>
+  <nav id="menu" aria-label="Menu" hidden>
+    <button type="button" class="site" data-go="classes">spinzalot</button>
+    <div id="menuPages" hidden>
+      <button type="button" id="classesBtn" data-go="classes">Classes</button>
+      <button type="button" id="challengesBtn" data-go="challenges">Challenges</button>
+      <button type="button" id="ridesBtn" data-go="rides">My rides</button>
+    </div>
+    <button type="button" data-help="">Help</button>
+    <div class="who" id="menuWho" hidden><span id="who"></span>
+      <button type="button" id="signOutBtn">Sign out</button></div>
+  </nav>
 </header>
 
 <div class="panel empty" id="emptyState">
@@ -51,6 +54,7 @@
 </div>
 
 <div class="app" id="work" hidden>
+  <div class="ptitle" id="classesTitle"><h1>Cycling Classes</h1><p id="dataStatus"></p></div>
   <aside class="panel" id="filters" aria-label="Filters">
     <div class="fhead">
       <h2>Filters<button type="button" class="hq" data-help="h-filters" aria-label="Help with filters" title="Help with filters">?</button></h2>
@@ -97,23 +101,31 @@
   <main id="main">
     <section class="panel" id="designer" aria-label="Challenges" hidden>
       <div id="dList">
-        <div class="dhead"><h2>Challenges<button type="button" class="hq" data-help="h-challenges" aria-label="Help with challenges" title="Help with challenges">?</button></h2>
+        <div class="banner"><h1>Challenges</h1><p>Sets of classes to ride in any order, at your own pace</p></div>
+        <div class="dhead"><button class="btn primary" type="button" id="dNew" hidden>New challenge</button>
           <button class="btn" type="button" id="dRides">My rides</button>
-          <button class="btn primary" type="button" id="dNew" hidden>New challenge</button></div>
+          <button type="button" class="hq" data-help="h-challenges" aria-label="Help with challenges" title="Help with challenges">?</button></div>
         <div id="dItems"></div>
       </div>
       <div id="dView" hidden>
-        <div class="dhead"><h2><span id="vName"></span><button type="button" class="hq" data-help="h-progress" aria-label="Help with your progress" title="Help with your progress">?</button></h2>
-          <button class="btn" type="button" id="vEdit" hidden>Edit</button> <button class="btn" type="button" id="vBack">All challenges</button></div>
-        <p class="dcount"><b class="num" id="vDone">0/0</b> <span class="muted" id="vOf"></span></p>
-        <progress id="vBar" aria-label="Classes done"></progress>
-        <p class="small muted" id="vNone">None of these are in your saved rides yet. <button type="button" class="linkbtn" id="vSync">Sync your rides</button></p>
+        <div class="banner"><h1 id="vName"></h1><p id="vAbout"></p>
+          <p class="blinks"><button type="button" id="vBack">All challenges</button><button type="button" id="vEdit" hidden>Edit</button><button type="button" data-help="h-progress">Help</button></p></div>
         <div id="vSplit">
-          <div><span class="seg" id="vViews" role="group" aria-label="What the grid shows" hidden></span>
+          <div class="card" id="vScore">
+            <div class="top"><p class="big"><b id="vDone">0/0</b> <span id="vOf"></span></p>
+              <span class="seg"><button type="button" id="vBuddies" class="dim" aria-label="Buddies: not in the library yet" title="Not in the library yet">👥<span class="wide"> Buddies</span></button></span>
+              <span class="seg" id="vRecentBox"><button type="button" id="vRecent" aria-pressed="false" aria-label="Classes you’ve done, last ridden first" title="Classes you’ve done, last ridden first">📈</button></span>
+              <button type="button" class="sync" id="vSyncBtn" aria-label="Sync your rides" title="Sync your rides"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 0 1-14.3 4.9"/><path d="M4 12a8 8 0 0 1 14.3-4.9"/><path d="M18.6 3v4.2h-4.2"/><path d="M5.4 21v-4.2h4.2"/></svg></button></div>
+            <progress id="vBar" aria-label="Classes done"></progress>
+            <p class="muted" id="vToGo"></p>
+            <p class="dnote" id="vSoon" role="status" hidden>Buddies isn’t in the library yet.</p>
+            <p class="small muted" id="vNone">None of these are in your saved rides yet. <button type="button" class="linkbtn" id="vSync">Sync your rides</button></p>
+            <span class="seg" id="vViews" role="group" aria-label="What the grid shows" hidden></span>
             <div class="gridwrap"><table id="vGrid" aria-label="Classes done"></table></div>
-            <p class="small muted">Tap a tile, a row, a column or All to see its classes.</p></div>
-          <div id="vSide">
-            <div class="dline"><h3 id="vPicked"></h3> <span id="vCounts" aria-live="polite"></span><span class="spacer"></span>
+            <p class="small muted" id="vKey"></p>
+          </div>
+          <div class="card" id="vSide">
+            <div class="listtop"><h2 id="vPicked"></h2> <span id="vCounts" aria-live="polite"></span><span class="spacer"></span>
               <span class="seg" id="vSort" role="group" aria-label="Sort by"><button type="button" data-by="ridden">Ridden</button><button type="button" data-by="aired">Aired</button></span></div>
             <label class="showdone"><input type="checkbox" id="vShowDone"> Show done</label>
             <p class="dnote" id="vNote" role="status" hidden></p>
@@ -123,8 +135,8 @@
         </div>
       </div>
       <div id="ridesView" hidden>
-        <div class="dhead"><h2>My rides<button type="button" class="hq" data-help="h-rides" aria-label="Help with syncing your rides" title="Help with syncing your rides">?</button></h2>
-          <button class="btn" type="button" id="rBack">All challenges</button></div>
+        <div class="ptitle"><h1>My rides<button type="button" class="hq" data-help="h-rides" aria-label="Help with syncing your rides" title="Help with syncing your rides">?</button></h1></div>
+        <div class="card">
         <p id="rStatus" role="status"></p>
         <div class="ask" id="rAsk" hidden><p id="rAskText"></p>
           <div class="dline"><button class="btn primary" type="button" id="rYes">Yes, save them</button> <button class="btn" type="button" id="rNo">No, drop them</button></div></div>
@@ -143,7 +155,9 @@
         <div class="dline"><input type="file" id="rFile" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel" hidden aria-label="Your workouts file">
           <button class="btn" type="button" id="rFileBtn">Choose the file</button></div>
         <div class="dline"><button class="linkbtn danger" type="button" id="rDelete" hidden>Delete my rides</button>
-          <button class="linkbtn" type="button" data-help="h-privacy">What’s kept about you</button></div>
+          <button class="linkbtn" type="button" data-help="h-privacy">What’s kept about you</button>
+          <span class="spacer"></span><button class="btn" type="button" id="rBack">All challenges</button></div>
+        </div>
       </div>
       <div id="dEdit" hidden>
         <div class="dhead"><input type="text" id="dName" maxlength="80" placeholder="Challenge name" aria-label="Challenge name" autocomplete="off">
@@ -215,6 +229,6 @@
 </dialog>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script type="module" src="app.js?v=2026-12-22.5"></script>
+<script type="module" src="app.js?v=2026-12-22.6"></script>
 </body>
 </html>

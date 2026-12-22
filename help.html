@@ -6,19 +6,16 @@
 <title>Cycling Library Help</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header>
-  <h1>Cycling Library Help</h1>
-  <span class="spacer"></span>
-  <a class="btn back" href="./">← Back to the library</a>
+<header class="nav">
+  <a class="brand" href="./">spinzalot</a>
+  <a class="btn" href="./">Back to the library</a>
 </header>
 
 <main class="help">
+<div class="ptitle"><h1>Help</h1></div>
 <!-- The library loads everything inside #helpContent into its Help screen. Each topic's id (h-…) is what its ? buttons
      open; one topic open at a time. -->
 <div id="helpContent">
@@ -28,6 +25,7 @@
     see its shape: who teaches what, which class types there are, and how the library grew year by year.</p>
     <p>It's a beta, open to its testers. Nothing you do here changes anything on RPZ Challenges,
     sourdoughrides.com or Peloton. You can see your <a href="#h-progress">progress</a> on challenges, and designers can <a href="#h-challenges">build</a> them.</p>
+    <p>The <b>☰</b> menu, top right, goes to the <b>Classes</b>, the <b>Challenges</b>, <b>My rides</b> and this Help.</p>
     <p>Tap any <span class="hq" aria-hidden="true">?</span> on the page to jump straight to the help for that part.</p>
   </div></details>
 
@@ -35,7 +33,7 @@
     <p>Sign in with Discord or Google, the same way you sign in to RPZ Challenges. If you're already signed in to
     RPZ Challenges or the RPZ Planner in this browser, the library signs you in by itself.</p>
     <p>If you see “This account isn't on the testers list”, send Jim the name and number shown under it. He adds
-    you, and the next visit lets you in. <b>Sign out</b> (top right) signs you out of all three pages in this browser.</p>
+    you, and the next visit lets you in. <b>Sign out</b> (in the ☰ menu, top right) signs you out of all three pages in this browser.</p>
   </div></details>
 
   <details id="h-filters"><summary>Filters and search</summary><div class="hb">
@@ -70,15 +68,17 @@
   </div></details>
 
   <details id="h-progress"><summary>Your challenge progress</summary><div class="hb">
-    <p>Tap <b>Challenges</b> at the top, then a challenge. The grid has a tile for each class length and type: <b>5/9</b>
-    means you've done 5 of its 9 classes, and a finished tile turns green. (Whichever
-    has more goes down the side.)</p>
+    <p>Tap <b>☰ › Challenges</b>, then a challenge. The grid has a tile for each class length (down the side) and type (across): <b>5/9</b>
+    means you've done 5 of its 9 classes, and a finished tile turns green. A challenge with many types has them down the side
+    instead, so the numbers stay readable. Types have short names; the line under the grid says what they mean.</p>
+    <p>Beside your score: <b>📈</b> lists the classes you've done in this challenge, last ridden first (tap it again to go back),
+    and <b>↻</b> opens My rides, to sync. <b>👥</b> is where buddies would go; the library doesn't have them yet.</p>
     <p>When every class is the same length or the same type, instructors take that side instead, by first name. If more
     than one layout is useful, a switch above the grid offers them: <b>Length × type</b>, <b>Instructor × type</b> or
     <b>Instructor × length</b>. Each challenge remembers yours in this browser.</p>
-    <p>Tap a tile, a row or column name, or <b>All</b> in the corner to list those classes, 25 at a time; <b>Show more</b>
+    <p>Tap a tile, a row or column name, or the corner (<b>min</b> or <b>All</b>, for every class) to list those classes, 25 at a time; <b>Show more</b>
     brings the next 25. The list starts with what's left. Tick <b>Show done</b> to see the ones you've ridden too, with
-    the date. <b>Ridden</b> and <b>Aired</b> set the order; tap the one in use again to reverse it.</p>
+    the date; <b>Peloton</b> opens the class there. <b>Ridden</b> and <b>Aired</b> set the order; tap the one in use again to reverse it.</p>
     <p><b>Mark one done by hand:</b> tap the circle before a class. It gets a gray ✓ and counts; tap again (with <b>Show
     done</b> on) to take it off. Use it when Peloton says you've taken a class but it isn't in your workout list, so no sync
     can find it. A green ✓ comes from your synced rides, and replaces a gray one if the ride turns up.</p>
@@ -87,7 +87,7 @@
   </div></details>
 
   <details id="h-rides"><summary>Syncing your rides</summary><div class="hb">
-    <p>Tap <b>Challenges</b>, then <b>My rides</b>. There are two ways, and you can mix them. Neither changes Rides
+    <p>Tap <b>☰ › My rides</b>, or <b>↻</b> on a challenge. There are two ways, and you can mix them. Neither changes Rides
     Sync or your progress on sourdoughrides.com.</p>
     <p><b>Library Sync bookmark (computer or Android)</b></p>
     <ol>
@@ -112,7 +112,7 @@
 
   <details id="h-challenges"><summary>Building a challenge</summary><div class="hb">
     <p>A challenge is a set of classes: everything that matches your rules, plus classes you add by hand, minus
-    ones you take out. Only designers can build and change them (ask Jim if you'd like to). Tap <b>Challenges</b> at the top; to change one, open it and tap <b>Edit</b>.</p>
+    ones you take out. Only designers can build and change them (ask Jim if you'd like to). Tap <b>☰ › Challenges</b>; to change one, open it and tap <b>Edit</b>.</p>
     <ol>
       <li>Tap <b>New challenge</b> and name it.</li>
       <li>Set the filters as you would to browse (say, Power Zone types and at least 60 minutes), then tap <b>Add
@@ -128,7 +128,7 @@
     classes that match join. Classes you took out stay out, and ones you added stay in.</p>
     <p><b>Edit</b> on a rule puts its filters back so you can change them; then tap <b>Update rule</b>.</p>
     <p>Dates in a rule are US Central days. Classes Peloton has removed stay in a challenge but aren't counted.</p>
-    <p>Until you save, your changes are kept in this browser, even if you close the page. If someone else saved
+    <p>Until you save, your changes are kept in this browser, even if you look at another page here or close it. If someone else saved
     the same challenge first, you're told, and nothing of theirs is overwritten. Every tester sees a challenge once it's saved.</p>
   </div></details>
 
@@ -141,7 +141,7 @@
   </div></details>
 
   <details id="h-data"><summary>Where the classes come from</summary><div class="hb">
-    <p>Jim copies the class list from Peloton's own class library about once a week. The header shows how many
+    <p>Jim copies the class list from Peloton's own class library about once a week. The top of the Classes page shows how many
     classes there are and when the newest one aired; a class that aired since the last copy shows up after the next one.</p>
     <p><b>Left out on purpose:</b> warm-ups, cool-downs, Just Ride, Scenic rides, Bike Bootcamp's bike parts and
     audio-only classes. <b>Languages:</b> English, German and Spanish, as Peloton records the language each class is taught in. A class's subtitles don't change its language.</p>
@@ -158,7 +158,7 @@
     <p><b>How it gets here:</b> the bookmark uses the sign-in already on Peloton's page and sends it only to Peloton. It
     passes this page your class numbers, ride times and Peloton name. The name stays in your browser, to notice a
     sync from someone else's account. A workouts file is read on your device; only the matching classes and times are sent.</p>
-    <p><b>Deleting it:</b> <b>Challenges › My rides › Delete my rides</b> removes all of your rides and hand marks at once. The database
+    <p><b>Deleting it:</b> <b>☰ › My rides › Delete my rides</b> removes all of your rides and hand marks at once. The database
     host keeps short-term backups, which expire by themselves. Ask Jim to take you off the testers list too.</p>
     <p>Signing in tells the library who you are, to check you're a tester. Your
     browser keeps your sign-in and a copy of the class list, so the next visit is quick. It also keeps a copy of each challenge you've opened with your rides and

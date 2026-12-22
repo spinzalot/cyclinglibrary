@@ -797,11 +797,15 @@ try {
       for (const v of await p.$$eval('#vViews button', (bs) => bs.map((b) => b.dataset.view))) {
         await p.tap(`#vViews [data-view="${v}"]`);
         ok(await p.evaluate(() => { const g = document.getElementById('vScore'); return g.scrollWidth <= g.clientWidth && document.documentElement.scrollWidth <= screen.width; }), `${name}, ${v}: nothing runs off the screen`);
+        ok(await p.evaluate(() => { const g = document.querySelector('.gridwrap'), o = (e) => getComputedStyle(e).overflowX; return o(document.getElementById('vScore')) === 'visible' && (g.scrollWidth - g.clientWidth > 2) === (o(g) === 'auto'); }), `${name}, ${v}: only a grid too wide for its card can be moved sideways`);
         await p.screenshot({ path: join(shots, `phone-${scheme}-${down}-${v}.png`), fullPage: false });
       }
       await p.tap('#vBack');
       await p.waitForSelector('#dItems .ditem');
     }
+    // What let the page slide sideways on Jim's iPhone (Dec 22): fields under 16px (iPhones zoom in on them), boxes that needn't scroll
+    const small = await p.$$eval('input:not([type="checkbox"]):not([type="file"]), select', (f) => f.filter((x) => parseFloat(getComputedStyle(x).fontSize) < 16).map((x) => x.id));
+    ok(!small.length, 'every field is 16px or more, so an iPhone doesn\'t zoom in' + (small.length ? ': ' + small.join() : ''));
     // My rides on an iPhone: the file, not the bookmark
     await p.tap('#dRides');
     ok(await p.isHidden('#rMark') && await p.isVisible('#rFileBtn') && await p.evaluate(() => document.documentElement.scrollWidth <= screen.width), 'My rides on an iPhone: the workouts file, no bookmark, no sideways scrolling');

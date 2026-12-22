@@ -91,11 +91,15 @@ export function makeProgress(page) {
         return `<td class="${x.done === x.n ? 'full ' : ''}${inside ? 'inside' : ''}"><button type="button" data-${rows}="${esc(a)}" data-${cols}="${esc(b)}" aria-pressed="${one}" aria-label="${esc(spoken(rows, a))} ${esc(spoken(cols, b))}: ${x.done} of ${x.n} done">${x.done}/${x.n}</button></td>`;
       }).join('')}</tr>`).join('') + '</tbody>';
     const told = view.includes('type') ? sides.values.type.filter(t => !RPZ_ORDER.includes(t)) : [];   // riders know the PZ ones
+    fit();
     $('vKey').hidden = !told.length;
     $('vKey').innerHTML = told.map(t => `<span><b>${esc(types.get(t))}</b> ${esc(t)}</span>`).join(' · ');
     $('vViews').hidden = sides.views.length < 2;
     $('vViews').innerHTML = sides.views.map(v => `<button type="button" data-view="${v}" aria-pressed="${v === view}">${VIEWS[v]}</button>`).join('');
   }
+  // Two pixels of leeway: browsers round a table's columns up.
+  const fit = () => { const g = $('vGrid').parentElement; g.classList.toggle('scrolls', g.scrollWidth - g.clientWidth > 2); };
+  new ResizeObserver(fit).observe($('vGrid').parentElement);
   function drawList() {
     const all = items.filter(c => isPicked(c) && (!recent || isDone(c))), done = all.filter(isDone).length, left = all.length - done;
     const by = recent ? 'ridden' : prefs.showDone ? prefs.by : 'aired', dir = prefs.asc && !recent ? -1 : 1;

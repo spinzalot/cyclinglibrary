@@ -1,8 +1,8 @@
 // My rides (FEATURES 21f; rpz-worker docs/library/LIBRARY.md section 10): the Library Sync bookmark's hand-off, the
 // workouts file, what's stored, and deleting it. A sync arrives in the address (#ls=…), which browsers never send
 // anywhere; it's kept in this browser until the Worker has saved it, so signing in or a lost connection loses nothing.
-import { LIBRARY_SYNC } from './bookmark.js?v=2026-12-22.6';
-import { matchCsv } from './csv.js?v=2026-12-22.6';
+import { LIBRARY_SYNC } from './bookmark.js?v=2026-12-22.7';
+import { matchCsv } from './csv.js?v=2026-12-22.7';
 
 const WAITING = 'cyclingLibraryRides', NAME = 'cyclingLibraryPeloton', PART = 2000;   // the Worker takes 2,000 classes a call
 const $ = id => document.getElementById(id);

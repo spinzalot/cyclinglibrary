@@ -22,7 +22,8 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; overflow-x: clip; }
+#work { overflow-x: clip; }   /* the page itself never moves sideways */
 body { background: var(--bg); color: var(--ink); font: 15px/1.4 var(--font); margin: 0; min-height: 100vh; }
 h1, h2, h3 { font-weight: 700; margin: 0; color: var(--strong); }
 h1 { font-size: 32px; line-height: 1.2; }
@@ -85,7 +86,7 @@ a { color: var(--accent); }
 
 /* ---------- layout ---------- */
 .app { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 20px; padding: 30px 20px; align-items: start; max-width: 1400px; margin: 0 auto; }
-#filters { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; display: grid; gap: 4px; padding: 12px; }
+#filters { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: hidden auto; display: grid; gap: 4px; padding: 12px; }
 .fhead { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; }
 .fhead h2 { flex: 1; display: flex; align-items: center; }
 .close-filters, .open-filters, .tabs { display: none; }
@@ -95,7 +96,7 @@ a { color: var(--accent); }
 .fsec .sel { color: var(--accent); text-transform: none; letter-spacing: 0; }
 .find { width: 100%; margin: 2px 0 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
 .opts { display: grid; gap: 2px; }
-.opts.scroll { max-height: 260px; overflow: auto; }
+.opts.scroll { max-height: 260px; overflow: hidden auto; }
 .opt { display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; border: 1px solid transparent; background: none;
   padding: 5px 8px; border-radius: 6px; min-height: 32px; }
 .opt:hover { background: var(--bg); }
@@ -242,7 +243,8 @@ main.help > .ptitle { margin: 14px 0 20px; }
 #vViews button { padding: 6px 8px; font-size: 12px; white-space: normal; }
 /* The grid: equal tiles. progress.js gives the columns (--cols) and the longest score's length (--chars); the numbers are
    as big as fits, 15px at most. Under 9px they'd be unreadable: the grid then scrolls sideways inside its card. */
-.gridwrap { overflow-x: auto; container-type: inline-size; margin: 0 -4px; }
+.gridwrap { overflow-x: hidden; container-type: inline-size; margin: 0 -4px; }
+.gridwrap.scrolls { overflow-x: auto; overscroll-behavior-x: none; }   /* set by progress.js: only when the grid really is wider, so a finger can't nudge one that fits */
 #vGrid { --side: 44px; width: 100%; min-width: calc(var(--side) + var(--cols) * (var(--chars) * 5.1px + 7px)); table-layout: fixed; border-collapse: separate; border-spacing: 4px; font-variant-numeric: tabular-nums; }
 #vGrid.names { --side: 84px; }
 #vGrid th { padding: 0; text-align: center; font-size: 13px; font-weight: 600; color: var(--muted); }
@@ -302,7 +304,10 @@ a.mark { background: var(--accent-soft); border-color: var(--accent); color: var
   .big { font-size: 22px; }
   .wide { display: none; }
   .top .seg button { min-width: 36px; }
-  #vScore { position: static; max-height: none; }
+  #vScore { position: static; max-height: none; overflow: visible; }
+  /* iPhones zoom in on a field with smaller text, and the zoomed page then slides sideways */
+  input:not([type="checkbox"]), select, .find, .dates input, .sortl select { font-size: 16px; }
+  .dates input { min-width: 0; width: 100%; }
   .app { grid-template-columns: minmax(0, 1fr); padding: 20px 12px; gap: 12px; }
   #filters { display: none; }
   #filters.open { display: grid; position: fixed; inset: 0; z-index: 20; max-height: none; border-radius: 0; border: 0; align-content: start;

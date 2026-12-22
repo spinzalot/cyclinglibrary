@@ -1,8 +1,8 @@
 // My rides (FEATURES 21f; rpz-worker docs/library/LIBRARY.md section 10): the Library Sync bookmark's hand-off, the
 // workouts file, what's stored, and deleting it. A sync arrives in the address (#ls=…), which browsers never send
 // anywhere; it's kept in this browser until the Worker has saved it, so signing in or a lost connection loses nothing.
-import { LIBRARY_SYNC } from './bookmark.js?v=2026-12-22.1';
-import { matchCsv } from './csv.js?v=2026-12-22.1';
+import { LIBRARY_SYNC } from './bookmark.js?v=2026-12-22.2';
+import { matchCsv } from './csv.js?v=2026-12-22.2';
 
 const WAITING = 'cyclingLibraryRides', NAME = 'cyclingLibraryPeloton', PART = 2000;   // the Worker takes 2,000 classes a call
 const $ = id => document.getElementById(id);
@@ -115,7 +115,7 @@ export function makeRides(page) {
       $('rNote').className = 'dnote' + (note.bad ? ' bad' : '');
       $('rNote').innerHTML = esc(note.text) + (note.action ? ` <button type="button" class="linkbtn" data-r="${note.action}">${esc(note.label)}</button>` : '');
     }
-    const lost = left ? [...left.unsure.map(t => t + ' (several classes fit)'), ...left.unknown] : [];
+    const lost = left ? [...left.unsure.map(t => t + ' (identical classes: the file can’t say which; Library Sync can)'), ...left.unknown] : [];
     $('rLeft').hidden = !lost.length || !!busy;
     if (lost.length) {
       $('rLeftSum').textContent = `${plural(lost.length, 'ride')} not matched`;

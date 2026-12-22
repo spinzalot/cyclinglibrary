@@ -272,6 +272,15 @@ async function trackingTests(ctx, page, st) {
   await page.setInputFiles('#rFile', { name: 'BikeRider_workouts.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
   await note('From your file: 3 of 4 class rides matched');
   ok(st.posts.flat().length === 2 && String(st.rides.get(live[5][F.id])) === String([T0, T0 + DAY]) && (await page.textContent('#rLeftSum')) === '1 ride not matched' && (await page.textContent('#rLeftList')).includes('Cool Down'), 'a workouts file: matched by title, time and length; the rest listed');
+  // Identical classes (Peloton's programs: same title, instructor, length and time)
+  const { matchCsv } = await import('../csv.js');
+  const tw = (id, ins) => ({ id, title: '60 min Power Zone Endurance Ride', ins, aired: 1652450400, min: 60 }), twins = [tw('b1', 'Ben A'), tw('b2', 'Ben A'), tw('c1', 'Chris D')];
+  const file = (...rs) => 'Workout Timestamp,Instructor Name,Length (minutes),Fitness Discipline,Title,Class Timestamp\n' +
+    rs.map(([d, i]) => `2022-06-0${d} 10:00 (UTC),${i},60,Cycling,60 min Power Zone Endurance Ride,2022-05-13 14:00 (UTC)`).join('\n');
+  const m1 = matchCsv(file([1, 'Ben A'], [3, 'Chris D']), twins), m2 = matchCsv(file([5, 'Ben A'], [1, 'Ben A'], [2, 'Ben A']), twins), at = (d) => Date.UTC(2022, 5, d, 10) / 1000;
+  ok(m1.rides.length === 1 && m1.rides[0][0] === 'c1' && m1.unsure.length === 1, 'two identical classes, one ride: not guessed, listed');
+  ok(JSON.stringify(m2.rides) === JSON.stringify([['b1', at(1), at(5)], ['b2', at(2), at(2)]]) && m2.matched === 3 && !m2.unsure.length, 'two identical classes, three rides: both count');
+  ok(matchCsv(file([1, 'Ben A'], [1, 'Ben A']), twins).rides.length === 0, 'the same ride twice in a file is one ride');
   await page.setInputFiles('#rFile', { name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from('a,b\n1,2') });
   await note('isn’t a Peloton workouts file');
   ok(st.posts.length === 1, 'another CSV: refused, nothing sent');

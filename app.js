@@ -1,14 +1,14 @@
 // The Cycling Library browser (rpz-worker docs/library/LIBRARY.md, FEATURES 21b). Signs in, gets the catalog
 // (auth.js keeps it in Cache Storage under its ETag), unpacks it into one array per field, then filters, counts and
 // draws in the browser: nothing is sent to the Worker while browsing.
-import * as auth from './auth.js?v=2026-12-22.1';
-import { makeDesigner } from './designer.js?v=2026-12-22.1';
-import { makeProgress } from './progress.js?v=2026-12-22.1';
-import { makeRides, takeSync } from './rides.js?v=2026-12-22.1';
+import * as auth from './auth.js?v=2026-12-22.2';
+import { makeDesigner } from './designer.js?v=2026-12-22.2';
+import { makeProgress } from './progress.js?v=2026-12-22.2';
+import { makeRides, takeSync } from './rides.js?v=2026-12-22.2';
 
 takeSync();   // a Library Sync hand-off in the address, before anything else reads it
 
-export const PAGE_VERSION = '2026-12-22.1';   // change with every ?v= (index.html, the imports here, in designer.js and in rides.js)
+export const PAGE_VERSION = '2026-12-22.2';   // change with every ?v= (index.html, the imports here, in designer.js and in rides.js)
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = n => n.toLocaleString('en-US');

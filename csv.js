@@ -1,6 +1,8 @@
 // A Peloton workouts file (CSV), matched to the library's classes in the browser: the file never leaves the device.
 // The same rules as RPZ Challenges' sync (rpz-worker src/rpz/match.ts): the same half hour, length and title first; else
-// the same length and loose title within 12 hours and the same instructor. Several classes that fit = no guess.
+// the same length and loose title within 12 hours and the same instructor. Some classes are identical in the file (Peloton's
+// PZ programs: two by one instructor, same title, length and release time). They all count once there are at least as many
+// rides as classes (each different time, so most likely one of each); with fewer, which one is unknown and none is guessed.
 const normal = t => String(t ?? '').replace(/[‘’‛′]/g, "'").replace(/[“”‟″]/g, '"').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim().toLowerCase();
 const loose = t => String(t ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 const keyOf = (sec, min, title) => Math.round(sec / 1800) * 1800 + '|' + min + '|' + normal(title);
@@ -42,7 +44,7 @@ export function parseCsv(text) {
 
 /**
  * classes: [{id, title, ins, aired, min}]. Returns {rides: [[id, first, last]], cycling: rows in the file with a class,
- * matched: of those, unknown: [text] not in the library, unsure: [text] several classes fit}.
+ * matched: of those, unknown: [text] not in the library, unsure: [text] identical classes with too few rides to tell}.
  */
 export function matchCsv(text, classes) {
   const rows = parseCsv(text.replace(/^\uFEFF/, '')), head = (rows.shift() || []).map(s => s.trim().toLowerCase());
@@ -53,7 +55,8 @@ export function matchCsv(text, classes) {
   }));
   const exact = new Map(), near = new Map(), put = (m, k, c) => { const a = m.get(k); a ? a.push(c) : m.set(k, [c]); };
   for (const c of classes) { put(exact, keyOf(c.aired, c.min, c.title), c); put(near, c.min + '|' + loose(c.title), c); }
-  const out = { rides: [], cycling: 0, matched: 0, unknown: [], unsure: [] }, got = new Map();
+  const out = { rides: [], cycling: 0, matched: 0, unknown: [], unsure: [] }, got = new Map(), alike = new Map();   // alike: identical classes → their rides
+  const add = (id, at) => { const was = got.get(id); if (was) { was[1] = Math.min(was[1], at); was[2] = Math.max(was[2], at); } else got.set(id, [id, at, at]); };
   for (const r of rows) {
     if ((r[col['fitness discipline']] || '').trim().toLowerCase() !== 'cycling') continue;
     const title = (r[col.title] || '').trim(), aired = readTime(r[col['class timestamp']]), at = readTime(r[col['workout timestamp']]);
@@ -67,10 +70,20 @@ export function matchCsv(text, classes) {
       const best = Math.min(...fit.map(c => Math.abs(c.aired - aired)));
       fit = fit.filter(c => Math.abs(c.aired - aired) === best);
     }
-    if (fit.length !== 1) { (fit.length ? out.unsure : out.unknown).push(label); continue; }
+    if (!fit.length) { out.unknown.push(label); continue; }
+    if (fit.length > 1) {
+      if (!fit.every(c => loose(c.ins) === ins)) { out.unsure.push(label); continue; }
+      const ids = fit.map(c => c.id).sort(), k = ids.join(), g = alike.get(k) || { ids, rides: new Map() };
+      g.rides.set(at, label); alike.set(k, g);
+      continue;
+    }
     out.matched++;
-    const was = got.get(fit[0].id);
-    if (was) { was[1] = Math.min(was[1], at); was[2] = Math.max(was[2], at); } else got.set(fit[0].id, [fit[0].id, at, at]);
+    add(fit[0].id, at);
+  }
+  for (const { ids, rides } of alike.values()) {
+    if (rides.size < ids.length) { out.unsure.push(...rides.values()); continue; }
+    [...rides.keys()].sort((a, b) => a - b).forEach((at, i) => add(ids[i % ids.length], at));   // oldest first, so a later file deals them the same way
+    out.matched += rides.size;
   }
   out.rides = [...got.values()];
   return out;

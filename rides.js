@@ -1,8 +1,9 @@
 // My rides (FEATURES 21f; rpz-worker docs/library/LIBRARY.md section 10): the Library Sync bookmark's hand-off, the
 // workouts file, what's stored, and deleting it. A sync arrives in the address (#ls=…), which browsers never send
 // anywhere; it's kept in this browser until the Worker has saved it, so signing in or a lost connection loses nothing.
-import { LIBRARY_SYNC } from './bookmark.js?v=2026-12-22.8';
-import { matchCsv } from './csv.js?v=2026-12-22.8';
+import { LIBRARY_SYNC } from './bookmark.js?v=2026-12-23.1';
+import { IPHONE, makeTour, openPeloton, pelotonAddress } from './tour.js?v=2026-12-23.1';
+import { matchCsv } from './csv.js?v=2026-12-23.1';
 
 const WAITING = 'cyclingLibraryRides', NAME = 'cyclingLibraryPeloton', PART = 2000;   // the Worker takes 2,000 classes a call
 const $ = id => document.getElementById(id);
@@ -11,8 +12,6 @@ const classes = n => plural(n, 'class', 'classes');
 // The Library Sync Shortcut's iCloud link (tools/library-sync-shortcut.txt is its code). Each re-share makes a new one.
 // Empty = iPhones are offered the workouts file only.
 const SHORTCUT = 'https://www.icloud.com/shortcuts/bdf4dad4f3b348ae890ebc6b372391f2';
-const PELOTON = 'https://members.onepeloton.com/profile/workouts';
-const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent);
 
 let waiting = null;   // the hand-off's text, also in localStorage
 try { waiting = localStorage.getItem(WAITING); } catch (e) {}
@@ -106,10 +105,24 @@ export function makeRides(page) {
     catch (e) { note = { bad: true, text: 'Couldn’t copy. Type this in Safari’s address bar: ' + text.replace('https://', '') }; }
     draw();
   }
+  /** Peloton in Safari (iPhone); all: read every ride. Says what to do there, and what to do if the app opened after all. */
+  let lastAll = false;
+  function openPhone(all) {
+    lastAll = all;
+    const text = 'Opening Peloton in Safari… There, tap Share › Library Sync.' + (all ? ' It reads all your rides this time. If Peloton asks you to sign in, do that, then come back and tap Read all my rides again.' : '');
+    note = { text, action: 'copy', label: 'It opened the Peloton app instead' };
+    tour?.say(text);
+    draw();
+    openPeloton(all);
+  }
+  async function copyPhone() {
+    await copy(pelotonAddress(lastAll), 'Address copied. Open Safari, paste it in the address bar, then tap Share › Library Sync.');
+    tour?.say(note.text);
+  }
+  const tour = SHORTCUT && IPHONE ? makeTour({ shortcut: SHORTCUT, open: openPhone, copy: copyPhone }) : null;
   function readAll() {
-    // On an iPhone a tapped Peloton link opens the Peloton app, so it's copied for Safari's address bar instead.
-    if (IPHONE) return copy(PELOTON + '#libfull', 'Link copied. Paste it in Safari’s address bar, then run Library Sync there to read all your rides.');
-    open(PELOTON + '#libfull', '_blank', 'noopener');
+    if (IPHONE) return openPhone(true);
+    open(pelotonAddress(true), '_blank', 'noopener');
     note = { text: 'Peloton opened in a new tab. Tap the Library Sync bookmark there to read all your rides.' };
     draw();
   }
@@ -134,7 +147,8 @@ export function makeRides(page) {
       $('rLeftSum').textContent = `${plural(lost.length, 'ride')} not matched`;
       $('rLeftList').innerHTML = lost.slice(0, 200).map(t => `<li>${esc(t)}</li>`).join('') + (lost.length > 200 ? `<li>and ${(lost.length - 200).toLocaleString('en-US')} more</li>` : '');
     }
-    $('rMark').hidden = IPHONE; $('rPhone').hidden = !(IPHONE && SHORTCUT);
+    $('rMark').hidden = IPHONE; $('rPhone').hidden = !tour;
+    $('rTour').classList.toggle('primary', !me?.count); $('rPhoneOpen').classList.toggle('primary', !!me?.count);   // once synced, opening Peloton is the main thing
     $('rDelete').hidden = !(me?.count || me?.marks);
     for (const b of $('ridesView').querySelectorAll('button, input')) b.disabled = !!busy;
   }
@@ -148,14 +162,14 @@ export function makeRides(page) {
   $('rFile').addEventListener('change', () => { const f = $('rFile').files[0]; $('rFile').value = ''; if (f) saveFile(f); });
   $('rFileBtn').onclick = () => $('rFile').click();
   $('rAll').onclick = $('rPhoneAll').onclick = readAll;
-  if (SHORTCUT) $('rShortcut').href = SHORTCUT;
-  $('rPhoneCopy').onclick = () => copy(PELOTON, 'Link copied. Paste it in Safari’s address bar.');
+  $('rTour').onclick = () => tour.show();
+  $('rPhoneOpen').onclick = () => openPhone(false);
   $('rDelete').onclick = remove;
   $('rYes').onclick = saveSync;
   $('rNo').onclick = () => { dropWaiting(); sync = null; note = { text: 'Dropped: nothing was saved.' }; draw(); };
   $('ridesView').addEventListener('click', e => {
     const a = e.target.closest('[data-r]')?.dataset.r;
-    if (a === 'load') load(); else if (a === 'all') readAll(); else if (a === 'retry') (sync ? saveSync() : handle());
+    if (a === 'load') load(); else if (a === 'all') readAll(); else if (a === 'copy') copyPhone(); else if (a === 'retry') (sync ? saveSync() : handle());
   });
 
   function forget() { dropWaiting(); sync = null; try { localStorage.removeItem(NAME); } catch (e) {} }

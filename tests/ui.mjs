@@ -128,7 +128,7 @@ const clickOpt = (page, f, label) => page.locator(`#filters .opt[data-f="${f}"]`
 // Every ?v= names the same release, so a browser never mixes an old file with a new one.
 const versions = ['index.html', 'app.js', 'designer.js', 'rides.js'].flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/\?v=([\d.-]+\d)/g)].map((m) => m[1]));
 const pageVersion = /PAGE_VERSION = '([^']+)'/.exec(readFileSync(join(root, 'app.js'), 'utf8'))[1];
-ok(versions.length === 9 && versions.every((v) => v === pageVersion), `every ?v= is the page version (${pageVersion})`);
+ok(versions.length === 10 && versions.every((v) => v === pageVersion), `every ?v= is the page version (${pageVersion})`);
 // The rules file is shared with rpz-worker (its loader works challenges out with it): the copies must be the same.
 const shared = join(root, '../rpz-worker/scripts/lib/challenge-rules.mjs');
 if (existsSync(shared)) ok(readFileSync(shared, 'utf8') === readFileSync(join(root, 'challenge-rules.js'), 'utf8'), 'challenge-rules.js is the same as rpz-worker\'s');
@@ -737,6 +737,22 @@ try {
 
   }
   // ================= phone =================
+  // Not Safari (Chrome on an iPhone): x-safari-https: hands the address to Safari. An iPad calls itself a Mac.
+  if (PART !== 'desktop') for (const [who, ua, touch] of [['Chrome on an iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/143.0 Mobile/15E148 Safari/604.1', 5],
+    ['Safari on an iPad', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15', 5], ['Safari on a Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15', 0]]) {
+    const c = await browser.newContext({ userAgent: ua });
+    fakeWorker(c);
+    await c.addInitScript(([t, n]) => { localStorage.setItem('rpzToken', t); Object.defineProperty(navigator, 'maxTouchPoints', { get: () => n }); }, [TOKEN, touch]);
+    const q = await c.newPage(), asked = [];
+    const cdp = await c.newCDPSession(q); await cdp.send('Page.enable'); cdp.on('Page.frameRequestedNavigation', (e) => asked.push(e.url));
+    await q.goto(BASE); await q.waitForSelector('#work:not([hidden])'); await go(q, 'rides');
+    ok(await q.isVisible('#rPhone') === !!touch && await q.isVisible('#rMark') === !touch, `${who}: ${touch ? 'the shortcut' : 'the bookmark'}`);
+    if (who.startsWith('Chrome')) {
+      await q.click('#rPhoneOpen'); await q.waitForTimeout(300);
+      ok(asked.includes('x-safari-https://members.onepeloton.com/home/'), 'Chrome on an iPhone hands Peloton\'s address to Safari');
+    }
+    await c.close();
+  }
   for (const [name, scheme] of PART === 'desktop' ? [] : [['iPhone 13', 'light'], ['iPhone SE', 'dark']]) {
     console.log(`Phone (${name}, set to ${scheme})`);
     const pctx = await browser.newContext({ ...devices[name], colorScheme: scheme });
@@ -828,6 +844,28 @@ try {
     ok(await p.isVisible('#rPhone') === linked, linked ? 'My rides on an iPhone: the shortcut' : 'My rides on an iPhone: no shortcut offered until it has a link');
     ok(await p.isHidden('#rMark') && await p.isVisible('#rFileBtn') && await p.evaluate(() => document.documentElement.scrollWidth <= screen.width), 'My rides on an iPhone: the workouts file, no bookmark, no sideways scrolling');
     await p.screenshot({ path: join(shots, `phone-${scheme}-rides.png`) });
+    // The set-up tour: three pages, kept across a reload (steps 1 and 2 leave for another app)
+    await p.tap('#rTour');
+    for (const n of [1, 2, 3]) {
+      ok((await p.textContent('#tOf')) === `Step ${n} of 3` && await p.locator('.tstep:visible').count() === 1 && await p.evaluate(() => { const t = document.getElementById('tour'); return t.scrollWidth <= t.clientWidth; }), `tour page ${n}: alone, nothing runs off the side`);
+      await p.screenshot({ path: join(shots, `phone-${scheme}-tour${n}.png`) });
+      if (n === 2) {
+        ok(/^https:\/\/www\.icloud\.com\/shortcuts\/[0-9a-f]{32}$/.test(await p.getAttribute('#tShortcut', 'href')), 'tour page 2 has the shortcut\'s link');
+        await p.reload(); await p.waitForSelector('#work:not([hidden])');
+        await go(p, 'rides'); await p.tap('#rTour');
+        ok((await p.textContent('#tOf')) === 'Step 2 of 3', 'a reload comes back to the same page of the tour');
+      }
+      if (n < 3) await p.tap('#tNext');
+    }
+    // Opening Peloton: its Home page, which the Peloton app doesn't claim (it claims /profile/workouts), so iOS stays in Safari
+    await pctx.route('https://members.onepeloton.com/**', (r) => r.fulfill({ contentType: 'text/html', body: 'Peloton' }));
+    await p.tap('#tOpen');
+    await p.waitForURL('https://members.onepeloton.com/home/');
+    ok(true, 'the tour opens Peloton\'s Home page in the same tab');
+    await p.goto(BASE); await p.waitForSelector('#work:not([hidden])');
+    await go(p, 'rides'); await p.tap('#rPhoneAll');
+    await p.waitForURL('https://members.onepeloton.com/home/#libfull');
+    ok(true, 'Read all my rides opens Peloton the same way, with #libfull');
     ok(!perr.length, 'no page errors' + (perr.length ? ': ' + perr.join('; ') : ''));
     await pctx.close();
   }

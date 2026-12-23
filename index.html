@@ -7,7 +7,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Cycling Library">
-<link rel="stylesheet" href="styles.css?v=2026-12-22.8">
+<link rel="stylesheet" href="styles.css?v=2026-12-23.1">
 </head>
 <body class="gated view-list">
 <header class="nav">
@@ -152,10 +152,9 @@
         </div>
         <div id="rPhone" hidden>
           <h3>Library Sync shortcut</h3>
-          <p class="small">Set up once: in Settings › Apps › Shortcuts › Advanced, turn on <b>Allow Running Scripts</b>, then add the shortcut.</p>
-          <div class="dline"><a class="btn mark" id="rShortcut" href="#" target="_blank" rel="noopener">＋ Add Library Sync</a></div>
-          <p class="small">To sync: in <b>Safari</b>, open members.onepeloton.com, signed in. Then ☰ (or •••) › <b>Share</b> › <b>Library Sync</b>.</p>
-          <div class="dline"><button class="btn" type="button" id="rPhoneCopy">Copy Peloton’s address</button>
+          <p class="small">Set it up once, in three short steps. After that: open Peloton here, then tap <b>Share</b> › <b>Library Sync</b>.</p>
+          <div class="dline"><button class="btn" type="button" id="rTour">Set up Library Sync</button>
+            <button class="btn" type="button" id="rPhoneOpen">Open Peloton in Safari</button>
             <button class="linkbtn" type="button" id="rPhoneAll">Read all my rides</button></div>
         </div>
         <h3>Workouts file</h3>
@@ -231,12 +230,50 @@
 
 <div class="tip" id="tip" role="tooltip" hidden></div>
 
+<dialog id="tour" aria-label="Set up Library Sync">
+  <div class="helphead"><b id="tOf" role="status"></b><button class="btn" type="button" id="tClose">Close</button></div>
+  <!-- The pictures are drawings, decoration to a screen reader: the text says it all. -->
+  <section class="tstep">
+    <h2>Let shortcuts run</h2>
+    <p>Open the <b>Settings</b> app, then <b>Apps</b> › <b>Shortcuts</b> › <b>Advanced</b>. Turn on <b>Allow Running Scripts</b>.</p>
+    <div class="phone" aria-hidden="true">
+      <div class="ptop">‹ Shortcuts<b>Advanced</b></div>
+      <div class="prow hit">Allow Running Scripts<i class="sw"></i></div>
+    </div>
+    <p class="small muted">Then come back to this page and tap Next.</p>
+  </section>
+  <section class="tstep" hidden>
+    <h2>Add Library Sync</h2>
+    <p>Tap the button below, then <b>Add Shortcut</b>.</p>
+    <a class="btn primary" id="tShortcut" href="#" target="_blank" rel="noopener">＋ Get Library Sync</a>
+    <div class="phone" aria-hidden="true">
+      <div class="ptile"><span>⤓</span>Library Sync</div>
+      <div class="pbtn hit">Add Shortcut</div>
+    </div>
+    <p class="small muted">Then come back to this page and tap Next.</p>
+  </section>
+  <section class="tstep" hidden>
+    <h2>Sync your rides</h2>
+    <p>Open Peloton and sign in if it asks. Then tap <b>•••</b> (or ☰) › <b>Share</b> › <b>Library Sync</b>, and <b>Allow</b> the first time.</p>
+    <button class="btn primary" type="button" id="tOpen">Open Peloton in Safari</button>
+    <div class="phone" aria-hidden="true">
+      <div class="purl">members.onepeloton.com<b class="hit">•••</b></div>
+      <div class="prow">Copy</div>
+      <div class="prow">Add to Favorites</div>
+      <div class="prow hit">Library Sync<span>⤓</span></div>
+    </div>
+    <p class="small muted">Your rides come back here by themselves. If the Peloton app opens instead,
+      <button class="linkbtn" type="button" id="tCopy">copy the address</button> and paste it in Safari.</p>
+  </section>
+  <p class="dnote" id="tNote" role="status"></p>
+  <div class="tnav"><button class="btn" type="button" id="tBack">Back</button><button class="btn" type="button" id="tNext">Next</button></div>
+</dialog>
 <dialog id="helpView" aria-label="Help">
   <div class="helphead"><h2>Help</h2><button class="btn" type="button" id="helpClose">Close</button></div>
   <div class="help" id="helpBody"><p class="muted">Loading…</p></div>
 </dialog>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script type="module" src="app.js?v=2026-12-22.8"></script>
+<script type="module" src="app.js?v=2026-12-23.1"></script>
 </body>
 </html>

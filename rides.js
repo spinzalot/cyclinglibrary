@@ -10,7 +10,7 @@ const plural = (n, one, many = one + 's') => `${n.toLocaleString('en-US')} ${n =
 const classes = n => plural(n, 'class', 'classes');
 // The Library Sync Shortcut's iCloud link (tools/library-sync-shortcut.txt is its code). Each re-share makes a new one.
 // Empty = iPhones are offered the workouts file only.
-const SHORTCUT = '';
+const SHORTCUT = 'https://www.icloud.com/shortcuts/bdf4dad4f3b348ae890ebc6b372391f2';
 const PELOTON = 'https://members.onepeloton.com/profile/workouts';
 const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent);
 

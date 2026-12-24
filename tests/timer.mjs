@@ -153,6 +153,7 @@ try {
     ok(await p.page.evaluate(() => document.documentElement.scrollWidth <= screen.width), 'no sideways scrolling');
     ok(await p.page.evaluate(() => document.querySelector('#rGo').getBoundingClientRect().bottom <= innerHeight), 'the zone, what is next and the buttons fit without scrolling');
     ok(await p.page.evaluate(() => new Set([...document.querySelectorAll('.rkeys .btn')].map((b) => Math.round(b.getBoundingClientRect().top))).size === 1), 'the buttons share one line');
+    ok(await p.page.evaluate(() => [...document.querySelectorAll('.rkeys .btn, #rZone')].every((b) => b.scrollWidth <= b.clientWidth) && document.getElementById('rZone').offsetHeight < 45), 'no button or zone name is cut or wrapped');
     ok(await p.page.isHidden('#rMark') && await p.page.isVisible('#rSync summary'), 'no bookmark on an iPhone');
     await p.page.screenshot({ path: join(shots, `timer-${name.replace(' ', '-')}.png`), fullPage: true });
     ok(!p.st.errors.length, 'no page errors' + p.st.errors.join('; '));

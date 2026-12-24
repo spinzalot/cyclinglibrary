@@ -142,9 +142,9 @@ const optCount = async (page, f, label) => {
 const clickOpt = (page, f, label) => page.locator(`#filters .opt[data-f="${f}"]`, { has: page.locator('.ol', { hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) }).click();
 
 // Every ?v= names the same release, so a browser never mixes an old file with a new one.
-const versions = ['index.html', 'app.js', 'designer.js', 'rides.js'].flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/\?v=([\d.-]+\d)/g)].map((m) => m[1]));
+const versions = ['index.html', 'app.js', 'designer.js', 'rides.js', 'review.js'].flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/\?v=([\d.-]+\d)/g)].map((m) => m[1]));
 const pageVersion = /PAGE_VERSION = '([^']+)'/.exec(readFileSync(join(root, 'app.js'), 'utf8'))[1];
-ok(versions.length === 11 && versions.every((v) => v === pageVersion), `every ?v= is the page version (${pageVersion})`);
+ok(versions.length === 12 && versions.every((v) => v === pageVersion), `every ?v= is the page version (${pageVersion})`);
 // The rules file is shared with rpz-worker (its loader works challenges out with it): the copies must be the same.
 const shared = join(root, '../rpz-worker/scripts/lib/challenge-rules.mjs');
 if (existsSync(shared)) ok(readFileSync(shared, 'utf8') === readFileSync(join(root, 'challenge-rules.js'), 'utf8'), 'challenge-rules.js is the same as rpz-worker\'s');
@@ -440,7 +440,7 @@ async function trackingTests(ctx, page, st) {
 function zoned(list) {
   let t = 60; const seg = [], targets = [];
   for (const [sec, z, r, c] of list) { seg.push(t, t + sec - 1, z); targets.push([t, t + sec - 1, r - 5, r + 5, c - 5, c + 5]); t += sec; }
-  return { seg, ruleSeg: seg, targets, status: 'draft', author: null, version: 1, updatedAt: '2026-12-24T12:00:00.000Z', ped: 60 };
+  return { seg, ruleSeg: seg, targets, status: 'draft', author: null, version: 1, updatedAt: '2026-12-24T12:00:00.000Z', ped: 60, main: [60 + list[0][0], t - 60] };
 }
 async function reviewTests(browser, name, opts) {
   console.log(`Zone review (${name})`);
@@ -477,7 +477,23 @@ async function reviewTests(browser, name, opts) {
   ok((await text('#zClass')).includes('resistance 35–45, cadence 80–90. The rule said 3') && (await text('#zClass h2')).includes('Draft') && (await text('[data-z="approve"]')) === 'Accept draft' && await p.isDisabled('[data-z="save"]'), 'what Peloton asks and what the rule said; nothing to save yet');
   ok(await p.$$eval('#zClass button', (b) => b.every((x) => { const r = x.getBoundingClientRect(), c = document.getElementById('zClass').getBoundingClientRect(); return r.left >= c.left && r.right <= c.right; })), 'every button inside the card');
   await p.screenshot({ path: join(shots, `zones-${name}-class.png`), fullPage: true });
+  // The checks (21k): TSS, the comparison, the cues and the limits, following the edits
+  const sum = await text('.zsum'), key = () => text('.zkey');
+  ok(/^\s*\d+\s*TSS/.test(sum) && /TSS a minute, without warm-up and cool-down/.test(sum) && /Like a ride (between|below|above) .*Power Zone/.test(sum), 'TSS, TSS a minute and the Power Zone rides beside it');
+  ok((await key()).includes('0 against the cue') && (await text('.zlim .hard')).includes('at zone 5 and up'), 'the cues counted; ten minutes of zone 5 in red');
+  await p.locator('.zlim .hard button').first().click(); ok((await text('.zseg b')) === 'Segment 7 of 8', 'a limit\'s time goes to its segment');
+  for (let i = 0; i < 4; i++) await Z('prev');
+  await tap('[data-zone="5"]');
+  ok((await key()).includes('1 against the cue') && await p.locator('.zcue.against').count() === 1, 'zone 3 made 5: the next step up is now a step down, in red');
+  await Z('next'); ok((await text('.zsay.against')).includes('RxC up 13%, the zone goes the other way, 5 to 3.5'), 'and in words');
+  await p.screenshot({ path: join(shots, `zones-${name}-alert.png`), fullPage: true });
+  await Z('prev'); await Z('next'); await Z('next');
+  await p.locator('#zGraph').evaluate((g) => g.scrollIntoView({ block: 'center' }));
+  const mark = await p.locator('.zcue.against circle').boundingBox();
+  await p.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2); ok((await text('.zseg b')) === 'Segment 4 of 8', 'a tap on a mark picks the segment it starts');
+  await Z('undo'); ok((await key()).includes('0 against the cue'), 'undone, and the mark is gone');
   // Pick by tapping the graph, above a low bar too
+  await p.locator('#zGraph').evaluate((g) => g.scrollIntoView({ block: 'center' }));
   const box = await p.locator('#zSvg').boundingBox();
   const at = async (min, y) => p.mouse.click(box.x + (34 + (min / 30) * (box.width - 40)), box.y + y);
   await at(24, 60); ok((await text('.zseg b')) === 'Segment 7 of 8', 'a tap on the graph picks the segment there');

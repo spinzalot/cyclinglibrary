@@ -313,6 +313,32 @@ a.mark { background: var(--accent-soft); border-color: var(--accent); color: var
 .zbar.on { stroke: var(--strong); stroke-width: 2.5; }
 .ztar { fill: #9aa0a8; }
 .ztar.on { fill: #3f4650; }
+.zsum { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; }
+.zsum > div { display: grid; max-width: 190px; }
+.zsum b { font-size: 24px; line-height: 1.1; color: var(--strong); }
+.zsum div span { color: var(--muted); font-size: 13px; }
+.zsum p { flex: 1 1 260px; margin: 0; }
+.zsum .fits { color: var(--ok); }
+.zsum .off { color: #8a4b00; font-weight: 600; }
+.zkey { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; font-size: 13px; }
+.zkey i { display: inline-block; width: 17px; height: 17px; margin-right: 3px; border-radius: 50%; text-align: center; font: 700 12px/17px var(--font); color: #fff; }
+.zkey .against i { background: var(--bad); }
+.zkey .size i { background: #ffc14d; color: #3d2900; }
+.zkey .still i { color: var(--muted); }
+.zlim { margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.zlim li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center; padding: 3px 8px; border-left: 4px solid #ffc14d; }
+.zlim li + li { margin-top: 3px; }
+.zlim .hard { border-color: var(--bad); color: var(--bad); font-weight: 600; }
+.zlim .linkbtn { min-height: 28px; min-width: 40px; }
+.zcue.still { fill: none; stroke: #9aa0a8; stroke-width: 1.5; }
+.zcue.against circle { fill: var(--bad); }
+.zcue.against line { stroke: var(--bad); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.zcue.size circle { fill: #ffc14d; }
+#zSvg .zcue text { font-weight: 700; font-size: 12px; pointer-events: none; }
+#zSvg .zcue.against text { fill: #fff; }
+#zSvg .zcue.size text { fill: #3d2900; }
+.zsay.against { color: var(--bad); font-weight: 600; }
+.zsay.size { color: #8a4b00; }
 .zseg { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
 .zseg p { min-width: 172px; text-align: center; }
 .zseg .btn { min-width: 48px; min-height: 44px; font-size: 20px; line-height: 1; }
@@ -393,6 +419,8 @@ a.mark { background: var(--accent-soft); border-color: var(--accent); color: var
   #zoneView.picked #zSide, #zoneView.picked .ptitle { display: none; }
   #zoneView.picked #zBack { display: block; }
   .zseg { justify-content: space-between; }
+  .zlim .linkbtn { min-height: 40px; }
+  .zlim li { padding: 0 4px; line-height: 1.3; }
   .zseg p { min-width: 0; }
   #zKind { font-size: 16px; }
   #zoneView.picked { margin-top: -14px; }

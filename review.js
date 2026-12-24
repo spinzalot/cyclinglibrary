@@ -2,6 +2,8 @@
 // zones over Peloton's resistance and cadence targets, to accept, edit and approve. designer.js shows and hides it.
 // A profile's seg is [start, end, zone, ...] in seconds of the video, end inclusive; here segments are {a, b, z} with b
 // exclusive, and times are shown from the pedalling start, as on the bike.
+import { tss, compare, cues, limits } from './checks.js?v=2026-12-24.2';
+
 const $ = id => document.getElementById(id);
 const ZONES = [1, 2, 3, 3.5, 4, 5, 6, 7], STEP = 5, SHOWN = 60;
 const mmss = t => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
@@ -94,8 +96,28 @@ export function makeReview(page) {
   });
   const join = () => change(() => { if (segs[sel + 1]) { segs[sel].b = segs[sel + 1].b; segs.splice(sel + 1, 1); } });
 
+  // ---------- checks (checks.js) ----------
+  /** Everything checked for the zones as they are now. */
+  const check = () => {
+    const p = at.profile, title = at.item.title, [t0, t1] = [segs[0].a, segs[segs.length - 1].b], main = p.main || null;
+    return { all: tss(segs, t0, t1), part: tss(segs, ...(main || [t0, t1])), main, cues: p.targets.length ? cues(segs, p.targets, main, title) : [], limits: limits(segs, main, title) };
+  };
+  const zone = z => `zone ${z}`, moved = c => `RxC ${c.pct > 0 ? 'up' : 'down'} ${Math.abs(c.pct)}%`;
+  const SAYS = { against: c => `the zone goes the other way, ${c.from} to ${c.to}`, size: c => `the zone goes the right way, but ${c.from} to ${c.to} is not the size of the cue (one step under 20%, two from 20%)`, still: c => `the zone stays at ${c.from}`, ok: c => `${zone(c.from)} to ${c.to}` };
+  function summary(k) {
+    const n = kind => k.cues.filter(c => c.kind === kind).length, t0 = segs[0].a, r = k.part && compare(k.part.perMin, at.item.title);
+    const side = x => `${x[0]} (${x[1].toFixed(2)})`;
+    const where = r && (r.below && r.above ? `between ${side(r.below)} and ${side(r.above)}` : r.above ? `below ${side(r.above)}` : `above ${side(r.below)}`);
+    const list = k.limits.map(l => `<li class="${l.hard ? 'hard' : 'soft'}"><button type="button" class="linkbtn" data-at="${l.t}">${mmss(l.t - t0)}</button> ${esc(l.text)}</li>`).join('');
+    return `<div class="zsum"><div><b class="num">${k.all ? Math.round(k.all.tss) : '–'}</b><span>TSS</span></div>
+        <div><b class="num">${k.part ? k.part.perMin.toFixed(2) : '–'}</b><span>TSS a minute${k.main ? ', without warm-up and cool-down' : ', whole class'}</span></div>
+        ${r ? `<p>Like a ride ${esc(where)}.<br><span class="${r.fits === 'ok' ? 'fits' : 'off'}">${r.fits === 'ok' ? `✓ As planned: ${esc(r.aim)}` : `${r.fits === 'above' ? 'Harder' : 'Easier'} than planned (the plan: ${esc(r.aim)})`}</span></p>` : ''}</div>
+      <p class="zkey"><span class="against"><i>!</i> ${n('against')} against the cue</span><span class="size"><i>≠</i> ${n('size')} not the cue’s size</span><span class="still"><i>↑</i> ${n('still')} where the zone stays</span></p>
+      ${list ? `<ul class="zlim">${list}</ul>` : ''}`;
+  }
+
   // ---------- drawing ----------
-  function graph(W) {
+  function graph(W, k) {
     const x0 = 34, x1 = W - 6, t0 = segs[0].a, t1 = segs[segs.length - 1].b, H = page.phone() ? 160 : 210, band = H / 7, P = page.phone() ? 44 : 52;
     const X = t => x0 + (t - t0) / (t1 - t0) * (x1 - x0), f = n => n.toFixed(1);
     let g = '';
@@ -114,31 +136,40 @@ export function makeReview(page) {
       return `<text x="${x0}" y="${y - 6}">${name}</text><rect class="zband" x="${x0}" y="${y}" width="${f(x1 - x0)}" height="${P}"/><text x="${x0 - 6}" y="${y + 9}" text-anchor="end">${max}</text><text x="${x0 - 6}" y="${y + P}" text-anchor="end">${min}</text>` +
         T.map(t => { const a = clamp(t[0], t0, t1), b = clamp(t[1] + 1, t0, t1); return b > a ? `<rect class="ztar${a < s.b && b > s.a ? ' on' : ''}" x="${f(X(a))}" y="${f(Y(t[hi]))}" width="${f(Math.max(1, X(b) - X(a)))}" height="${f(Math.max(2, Y(t[lo]) - Y(t[hi])))}"/>` : ''; }).join('');
     };
-    const y1 = H + 40, y2 = y1 + P + 24, end = T.length ? y2 + P : H + 14;
+    const my = H + 30, y1 = H + 62, y2 = y1 + P + 24, end = T.length ? y2 + P : H + 14;
     if (T.length) g += strip(y1, 'Peloton resistance (%)', 2, 3) + strip(y2, 'Peloton cadence (rpm)', 4, 5);
+    // The cues, between the zones and the targets: quiet arrows first, so the alerts lie on top.
+    const order = { still: 0, size: 1, against: 2 };
+    g += k.cues.filter(c => c.kind !== 'ok').sort((p, q) => order[p.kind] - order[q.kind]).map(c => {
+      const x = X(c.t), up = c.pct > 0 ? -1 : 1, tip = `<title>${mmss(c.t - t0)}: ${moved(c)}, ${esc(SAYS[c.kind](c))}</title>`;
+      if (c.kind === 'still') return `<path class="zcue still" d="M${f(x - 3)} ${f(my - 3 * up)}L${f(x)} ${f(my + 4 * up)}L${f(x + 3)} ${f(my - 3 * up)}">${tip}</path>`;
+      return `<g class="zcue ${c.kind}">${tip}${c.kind === 'against' ? `<line x1="${f(x)}" x2="${f(x)}" y1="14" y2="${my - 8}"/>` : ''}<circle cx="${f(x)}" cy="${my}" r="7"/><text x="${f(x)}" y="${my + 4}" text-anchor="middle">${c.kind === 'against' ? '!' : '≠'}</text></g>`;
+    }).join('');
     const every = (t1 - t0) > 3000 ? 10 : 5;
     for (let m = 0; m * 60 <= t1 - t0; m += every) g += `<text x="${f(X(t0 + m * 60))}" y="${end + 15}" text-anchor="${m * 60 > t1 - t0 - 60 ? 'end' : 'middle'}">${m}</text>`;
-    return `<svg id="zSvg" viewBox="0 0 ${W} ${end + 20}" width="${W}" height="${end + 20}" role="img" aria-label="Zones over the class, with Peloton’s resistance and cadence targets under them" data-x0="${x0}" data-x1="${x1}">${g}</svg>`;
+    return `<svg id="zSvg" viewBox="0 0 ${W} ${end + 20}" width="${W}" height="${end + 20}" role="img" aria-label="Zones over the class, with Peloton’s resistance and cadence targets under them" data-x0="${x0}" data-x1="${x1}" data-my="${my}">${g}</svg>`;
   }
   /** What Peloton asks over a segment, and the rule's zone for most of it. */
-  function about(s) {
+  function about(s, k) {
     const T = at.profile.targets.filter(t => t[0] < s.b && t[1] >= s.a), lo = k => Math.min(...T.map(t => t[k])), hi = k => Math.max(...T.map(t => t[k]));
     const by = new Map();
     for (const r of at.rule) { const n = Math.min(r.b, s.b) - Math.max(r.a, s.a); if (n > 0) by.set(r.z, (by.get(r.z) || 0) + n); }
     const rule = [...by].sort((x, y) => y[1] - x[1])[0]?.[0];
-    return (T.length ? `Peloton: resistance ${lo(2)}–${hi(3)}, cadence ${lo(4)}–${hi(5)}. ` : '') + (rule === undefined ? '' : `The rule said <b>${rule}</b>${by.size > 1 ? ' for most of it' : ''}.`);
+    return (T.length ? `Peloton: resistance ${lo(2)}–${hi(3)}, cadence ${lo(4)}–${hi(5)}. ` : '') + (rule === undefined ? '' : `The rule said <b>${rule}</b>${by.size > 1 ? ' for most of it' : ''}.`) +
+      k.cues.filter(c => c.t >= s.a - 5 && c.t < s.b - 5).slice(0, 3).map(c => `<br><span class="zsay ${c.kind}">${mmss(c.t - segs[0].a)}: ${moved(c)}, ${esc(SAYS[c.kind](c))}.</span>`).join('');
   }
   function drawClass() {
-    const p = at.profile, c = at.item, s = segs[sel], t0 = segs[0].a, isEdited = edited(), off = busy ? ' disabled' : '';
+    const p = at.profile, c = at.item, s = segs[sel], t0 = segs[0].a, k = check(), isEdited = edited(), off = busy ? ' disabled' : '';
     const nudge = (end, name, t, can) => `<div class="znudge"><span>${name}</span><button type="button" class="btn" data-z="${end}-" aria-label="${name} 5 seconds earlier"${can ? '' : ' disabled'}>−5 s</button><b class="num">${mmss(t - t0)}</b><button type="button" class="btn" data-z="${end}+" aria-label="${name} 5 seconds later"${can ? '' : ' disabled'}>+5 s</button></div>`;
     const state = p.status === 'approved' ? '<span class="zb ok">Approved</span>' : p.author ? '<span class="zb mine">Edited draft</span>' : '<span class="zb">Draft</span>';
     $('zClass').innerHTML = `<h2>${esc(c.title)} ${state}${isEdited ? ' <span class="zb mine">Not saved</span>' : ''}</h2>
       <p class="muted small">${esc(c.instructor)} · ${esc(c.date)} · <a href="${esc(page.link(at.id))}" target="_blank" rel="noopener">Peloton ↗</a>${p.author ? ` · ${p.status === 'approved' ? 'approved' : 'edited'} by ${esc(p.author)}` : ' · zones drafted by the rule, not checked yet'}</p>
-      <div id="zGraph">${graph(Math.max(280, Math.floor($('zClass').clientWidth - (page.phone() ? 20 : 36))))}</div>
+      ${summary(k)}
+      <div id="zGraph">${graph(Math.max(280, Math.floor($('zClass').clientWidth - (page.phone() ? 20 : 36))), k)}</div>
       <div class="zseg"><button type="button" class="btn" data-z="prev" aria-label="Previous segment"${sel ? '' : ' disabled'}>‹</button>
         <p><b>Segment ${sel + 1} of ${segs.length}</b><br><span class="num">${mmss(s.a - t0)} to ${mmss(s.b - t0)}</span> <span class="muted">(${mmss(s.b - s.a)})</span></p>
         <button type="button" class="btn" data-z="next" aria-label="Next segment"${sel < segs.length - 1 ? '' : ' disabled'}>›</button></div>
-      <p class="muted small">${about(s)}</p>
+      <p class="muted small">${about(s, k)}</p>
       <div class="zpick" role="group" aria-label="Zone of this segment">${ZONES.map(z => `<button type="button" data-zone="${z}" aria-pressed="${z === s.z}" aria-label="Zone ${z}" style="background:${color(z)}">${z}</button>`).join('')}</div>
       ${ZONES.includes(s.z) ? '' : `<p class="small">Now ${s.z}.</p>`}
       <div class="znudges">${nudge('a', 'Starts', s.a, sel > 0)}${nudge('b', 'Ends', s.b, sel < segs.length - 1)}</div>
@@ -181,9 +212,14 @@ export function makeReview(page) {
     if (svg) {   // by place, not by bar: a 20 s effort is a few pixels wide, and low bars are short
       const box = svg.getBoundingClientRect(), x0 = Number(svg.dataset.x0), x1 = Number(svg.dataset.x1), t0 = segs[0].a, t1 = segs[segs.length - 1].b;
       const t = t0 + ((e.clientX - box.left) / box.width * svg.viewBox.baseVal.width - x0) / (x1 - x0) * (t1 - t0);
-      sel = clamp(segs.findIndex(s => t < s.b), 0, segs.length - 1); if (t >= t1) sel = segs.length - 1;
+      const y = (e.clientY - box.top) / box.height * svg.viewBox.baseVal.height, my = Number(svg.dataset.my), wide = 14 * svg.viewBox.baseVal.width / box.width;
+      const near = Math.abs(y - my) > 14 ? null : check().cues.filter(c => c.kind !== 'ok').map(c => [Math.abs(c.t - t) / (t1 - t0) * (x1 - x0), c]).filter(c => c[0] <= wide).sort((p, q) => p[0] - q[0])[0];
+      const pick = near ? near[1].t + 5 : t;   // a mark: the segment its cue starts
+      sel = clamp(segs.findIndex(s => pick < s.b), 0, segs.length - 1); if (pick >= t1) sel = segs.length - 1;
       return draw();
     }
+    const l = e.target.closest('[data-at]');
+    if (l) { sel = Math.max(0, segs.findIndex(s => Number(l.dataset.at) < s.b)); return draw(); }
     const z = e.target.closest('[data-zone]');
     if (z) { setZone(Number(z.dataset.zone)); return again(`#zClass [data-zone="${z.dataset.zone}"]`); }
     const b = e.target.closest('[data-z]'); if (!b) return;

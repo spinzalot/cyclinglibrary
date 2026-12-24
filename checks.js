@@ -22,10 +22,10 @@ export const RIDES = [['Power Zone Endurance', 1.03], ['Pro Cyclist', 1.20], ['R
 /** Where Jim wants each type (Dec 24): [name, lowest, highest, in words]. */
 const AIMS = [[/Low Impact/, 0, 1.03, 'no harder than Endurance'], [/Sweat Steady|Progressi/, 1.03, 1.67, 'above Endurance, below Max'],
   [/HIIT.*Hil/i, 1.03, 1.67, 'between Endurance and Max'], [/Tabata|HIIT/, 1.49, 1.92, 'in the Max range'], [/./, 1.03, 1.67, 'between Endurance and Max']];
-/** {below, above, aim, fits}: below and above = [type, its TSS per minute] or undefined. */
+/** To one decimal, as shown (the estimate itself is good to about 3%): {same: [types at that number], below, above: a type and its number, or undefined, aim, fits}. */
 export function compare(perMin, title) {
-  const [, lo, hi, aim] = AIMS.find(a => a[0].test(title)), r = Math.round(perMin * 100) / 100;
-  return { below: RIDES.filter(x => x[1] <= r).pop(), above: RIDES.find(x => x[1] > r), aim, fits: r < lo ? 'below' : r > hi ? 'above' : 'ok' };
+  const [, lo, hi, aim] = AIMS.find(a => a[0].test(title)), one = x => Math.round(x * 10) / 10, r = one(perMin);
+  return { same: RIDES.filter(x => one(x[1]) === r).map(x => x[0]), below: RIDES.filter(x => one(x[1]) < r).pop(), above: RIDES.find(x => one(x[1]) > r), aim, fits: r < one(lo) ? 'below' : r > one(hi) ? 'above' : 'ok' };
 }
 
 // ---------- cues ----------

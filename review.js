@@ -106,11 +106,11 @@ export function makeReview(page) {
   const SAYS = { against: c => `the zone goes the other way, ${c.from} to ${c.to}`, size: c => `the zone goes the right way, but ${c.from} to ${c.to} is not the size of the cue (one step under 20%, two from 20%)`, still: c => `the zone stays at ${c.from}`, ok: c => `${zone(c.from)} to ${c.to}` };
   function summary(k) {
     const n = kind => k.cues.filter(c => c.kind === kind).length, t0 = segs[0].a, r = k.part && compare(k.part.perMin, at.item.title);
-    const side = x => `${x[0]} (${x[1].toFixed(2)})`;
-    const where = r && (r.below && r.above ? `between ${side(r.below)} and ${side(r.above)}` : r.above ? `below ${side(r.above)}` : `above ${side(r.below)}`);
+    const side = x => `${x[0]} (${x[1].toFixed(1)})`;
+    const where = r && (r.same.length ? `at the level of ${r.same.join(' and ')}` : r.below && r.above ? `between ${side(r.below)} and ${side(r.above)}` : r.above ? `below ${side(r.above)}` : `above ${side(r.below)}`);
     const list = k.limits.map(l => `<li class="${l.hard ? 'hard' : 'soft'}"><button type="button" class="linkbtn" data-at="${l.t}">${mmss(l.t - t0)}</button> ${esc(l.text)}</li>`).join('');
     return `<div class="zsum"><div><b class="num">${k.all ? Math.round(k.all.tss) : '–'}</b><span>TSS</span></div>
-        <div><b class="num">${k.part ? k.part.perMin.toFixed(2) : '–'}</b><span>TSS a minute${k.main ? ', without warm-up and cool-down' : ', whole class'}</span></div>
+        <div><b class="num">${k.part ? k.part.perMin.toFixed(1) : '–'}</b><span>TSS/min${k.main ? ' (ex WU & CD)' : ' (whole class)'}</span></div>
         ${r ? `<p>Like a ride ${esc(where)}.<br><span class="${r.fits === 'ok' ? 'fits' : 'off'}">${r.fits === 'ok' ? `✓ As planned: ${esc(r.aim)}` : `${r.fits === 'above' ? 'Harder' : 'Easier'} than planned (the plan: ${esc(r.aim)})`}</span></p>` : ''}</div>
       <p class="zkey"><span class="against"><i>!</i> ${n('against')} against the cue</span><span class="size"><i>≠</i> ${n('size')} not the cue’s size</span><span class="still"><i>↑</i> ${n('still')} where the zone stays</span></p>
       ${list ? `<ul class="zlim">${list}</ul>` : ''}`;

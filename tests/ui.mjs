@@ -479,7 +479,7 @@ async function reviewTests(browser, name, opts) {
   await p.screenshot({ path: join(shots, `zones-${name}-class.png`), fullPage: true });
   // The checks (21k): TSS, the comparison, the cues and the limits, following the edits
   const sum = await text('.zsum'), key = () => text('.zkey');
-  ok(/^\s*\d+\s*TSS/.test(sum) && /TSS a minute, without warm-up and cool-down/.test(sum) && /Like a ride (between|below|above) .*Power Zone/.test(sum), 'TSS, TSS a minute and the Power Zone rides beside it');
+  ok(/^\s*\d+\s*TSS/.test(sum) && /\d\.\d\s*TSS\/min \(ex WU & CD\)/.test(sum) && /Like a ride (between|below|above|at the level of) .*Power Zone/.test(sum), 'TSS, TSS/min to one decimal and the Power Zone rides beside it');
   ok((await key()).includes('0 against the cue') && (await text('.zlim .hard')).includes('at zone 5 and up'), 'the cues counted; ten minutes of zone 5 in red');
   await p.locator('.zlim .hard button').first().click(); ok((await text('.zseg b')) === 'Segment 7 of 8', 'a limit\'s time goes to its segment');
   for (let i = 0; i < 4; i++) await Z('prev');

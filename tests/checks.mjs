@@ -10,8 +10,9 @@ const over = (list, title = '30 min HIIT Ride') => limits(made(list).segs, null,
 const hour = tss([{ a: 0, b: 3600, z: 4 }], 0, 3600);
 ok(Math.abs(hour.tss - 88.4) < .1 && Math.abs(hour.perMin - 1.473) < .001, 'an hour at zone 4 (94% of FTP): 88 TSS, 1.47 a minute', hour);
 ok(tss([{ a: 0, b: 40, z: 4 }], 0, 40) === null, 'nothing under a minute');
-const c = compare(1.35, '30 min HIIT & Hills Ride');
+const c = compare(1.47, '30 min HIIT & Hills Ride');
 ok(c.below[0] === 'Power Zone' && c.above[0] === 'Power Zone Max' && c.fits === 'ok', 'between the Power Zone types beside it', c);
+ok(compare(1.24, 'x').same.join() === 'Pro Cyclist,Real Routes' && compare(1.3, 'x').same.join() === 'Power Zone' && compare(1.74, 'x').fits === 'ok' && compare(1.76, 'x').fits === 'above', 'to one decimal, as shown: the same number is the same level');
 ok(compare(1.2, '20 min Tabata Ride').fits === 'below' && compare(1.2, '30 min Sweat Steady: Low Impact Ride').fits === 'above' && !compare(2, 'x').above && !compare(.8, 'x').below, 'each type has its aim; nothing beside the hardest and the easiest');
 
 ok(kinds([[60, 2, 30, 80], [60, 4, 40, 80], [60, 5, 44, 80], [60, 1, 25, 80]]) === 'ok,ok,ok', 'up with the cue, one step for 10%');

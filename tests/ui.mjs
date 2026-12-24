@@ -21,6 +21,7 @@ const CAT = makeCatalog({ classes: 20000, seed: 3 });
 // Three classes to review zones for: a Tabata, a HIIT class and, much older, a Progression. Titles only, so every count still holds.
 const ZONED = [300, 40, 9000].map((n) => CAT.rows.findIndex((r, i) => i >= n && !r[4 + 8]));   // [12] = purged
 ['30 min Tabata Ride', '30 min HIIT Ride', '30 min Progression Ride'].forEach((t, i) => { CAT.rows[ZONED[i]][1] = t; });
+CAT.rows[ZONED[0]][CAT.fields.indexOf('hasZones')] = 1;   // the Tabata has a timer
 const CAT_JSON = JSON.stringify(CAT);
 const TAG = '"lib-test0001"';
 const WORKER = 'https://rpz-worker.spinzalot88.workers.dev';
@@ -142,9 +143,15 @@ const optCount = async (page, f, label) => {
 const clickOpt = (page, f, label) => page.locator(`#filters .opt[data-f="${f}"]`, { has: page.locator('.ol', { hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) }).click();
 
 // Every ?v= names the same release, so a browser never mixes an old file with a new one.
-const versions = ['index.html', 'app.js', 'designer.js', 'rides.js', 'review.js'].flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/\?v=([\d.-]+\d)/g)].map((m) => m[1]));
+const versions = ['index.html', 'app.js', 'designer.js', 'rides.js', 'review.js', 'timer.html', 'timer.js'].flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/\?v=([\d.-]+\d)/g)].map((m) => m[1]));
 const pageVersion = /PAGE_VERSION = '([^']+)'/.exec(readFileSync(join(root, 'app.js'), 'utf8'))[1];
-ok(versions.length === 12 && versions.every((v) => v === pageVersion), `every ?v= is the page version (${pageVersion})`);
+ok(versions.length === 18 && versions.every((v) => v === pageVersion), `every ?v= is the page version (${pageVersion})`);
+/** The Timer button follows the class: ours, sourdoughrides.com's, or none. */
+async function timerButtons(page) {
+  const seen = await page.evaluate(() => [...document.querySelectorAll('#list .row')].map((r) => [r.querySelector('.t').href.split('classId=')[1], r.querySelector('.timer')?.getAttribute('href') || '']));
+  const want = (id) => { const r = CAT.rows.find((x) => x[0] === id); return r[F.hasZones] ? 'timer.html?class=' + id : r[F.rpzType] ? `https://sourdoughrides.com/ride/${id}/timer` : ''; };
+  return seen.length > 5 && seen.every(([id, href]) => href === want(id)) && new Set(seen.map(([, h]) => h.slice(0, 5)));
+}
 // The rules file is shared with rpz-worker (its loader works challenges out with it): the copies must be the same.
 const shared = join(root, '../rpz-worker/scripts/lib/challenge-rules.mjs');
 if (existsSync(shared)) ok(readFileSync(shared, 'utf8') === readFileSync(join(root, 'challenge-rules.js'), 'utf8'), 'challenge-rules.js is the same as rpz-worker\'s');
@@ -236,7 +243,7 @@ async function trackingTests(ctx, page, st) {
   const mine = [...live, gone[0]], doneIds = new Set([live[0], live[1], gone[0]].map((r) => r[F.id]));
   const pickOf = (f) => { const a = mine.filter(f); return [a.filter((r) => doneIds.has(r[F.id])).length, a.length]; };
   const tile = (m, t) => page.locator(`#vGrid td button[data-min="${m}"][data-type="${t}"]`);
-  const items = () => page.locator('#vList li a').count();
+  const items = () => page.locator('#vList li a[href*="onepeloton"]').count();
   await page.click('#rBack');
   await page.click('#dItems .ditem');
   await page.waitForSelector('#dView:not([hidden])');
@@ -247,6 +254,8 @@ async function trackingTests(ctx, page, st) {
   const lens = new Set(mine.map(minOf)).size, types = new Set(mine.map(typeOf)).size;
   ok(await page.locator('#vGrid tbody tr').count() === (types > 7 && types > lens ? types : lens), `${types} types and ${lens} lengths: lengths go down the side unless there are too many types`);
   ok((await page.textContent('#vPicked')) === 'Classes' && await items() === 25 && (await page.textContent('#vMore')) === 'Show more (221 more)', 'starts on every class still to do, 25 at a time');
+  const timers = await page.$$eval('#vList li', (ls) => ls.map((l) => [l.querySelector('a').href.split('classId=')[1], l.querySelectorAll('a')[1]?.getAttribute('href') || '']));
+  ok(timers.some(([, h]) => h) && timers.every(([id, h]) => h === (CAT.rows.find((r) => r[F.id] === id)[F.rpzType] ? `https://sourdoughrides.com/ride/${id}/timer` : '')), 'a Timer button beside Peloton, for the classes that have one');
   await page.click('#vMore');
   ok(await items() === 50 && (await page.textContent('#vMore')) === 'Show more (196 more)', 'Show more: 25 more');
   // The other layouts
@@ -594,6 +603,7 @@ try {
   const newest = CAT.rows.find((r) => !r[F.purged]);
   ok((await page.locator('#list .row .t').first().textContent()) === newest[F.title], 'list: newest class first');
   const href = await page.locator('#list .row .t').first().getAttribute('href');
+  { const kinds = await timerButtons(page); ok(kinds && kinds.has('') && kinds.has('https'), 'Timer buttons: Power Zone classes to sourdoughrides.com, classes without zones none'); }
   ok(href === `https://members.onepeloton.com/classes/cycling?modal=classDetailsModal&classId=${newest[F.id]}` &&
     (await page.locator('#list .row .t').first().getAttribute('target')) === '_blank', 'list: the title links to the class on Peloton, in a new tab');
   await page.screenshot({ path: join(shots, 'desktop-all.png') });

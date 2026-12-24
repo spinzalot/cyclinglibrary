@@ -118,7 +118,7 @@ export function makeProgress(page) {
     }
     $('vList').innerHTML = list.slice(0, limit).map(c => `<li${isDone(c) ? ' class="done"' : ''}><div class="title">${c.rode ? '<span class="mk ok" title="From your synced rides">✓</span>' : `<button type="button" class="mk" data-id="${c.id}" aria-pressed="${!!c.marked}" aria-label="${c.marked ? 'Marked done by hand: tap to undo' : 'Mark done'}: ${esc(c.title)}, ${esc(c.ins)}, ${day(c.aired)}"><i>${c.marked ? '✓' : ''}</i></button>`}<span>${esc(c.title)}</span></div>
       <p class="muted">${esc(c.ins)} · ${c.min} min · ${esc(spoken('type', c.type))} · Aired ${day(c.aired)}${c.gone ? ' · removed by Peloton' : ''}${c.rode ? ` · Ridden ${day(c.rode[1])}${day(c.rode[0]) !== day(c.rode[1]) ? `, first ${day(c.rode[0])}` : ''}` : c.marked ? ' · marked done by you' : ''}</p>
-      <a class="btn" href="${page.link(c.id)}" target="_blank" rel="noopener" aria-label="${esc(c.title)} on Peloton">Peloton</a></li>`).join('') ||
+      <a class="btn" href="${page.link(c.id)}" target="_blank" rel="noopener" aria-label="${esc(c.title)} on Peloton">Peloton</a>${c.timer ? ` <a class="btn" href="${esc(c.timer)}" target="_blank" rel="noopener" aria-label="Timer for ${esc(c.title)}">Timer</a>` : ''}</li>`).join('') ||
       '<li class="muted">All done here! 🎉</li>';
     $('vMore').hidden = list.length <= limit;
     $('vMore').textContent = `Show more (${fmt(list.length - limit)} more)`;

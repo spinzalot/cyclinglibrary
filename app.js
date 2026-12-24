@@ -1,20 +1,24 @@
 // The Cycling Library browser (rpz-worker docs/library/LIBRARY.md, FEATURES 21b). Signs in, gets the catalog
 // (auth.js keeps it in Cache Storage under its ETag), unpacks it into one array per field, then filters, counts and
 // draws in the browser: nothing is sent to the Worker while browsing.
-import * as auth from './auth.js?v=2026-12-24.3';
-import { makeDesigner } from './designer.js?v=2026-12-24.3';
-import { makeProgress } from './progress.js?v=2026-12-24.3';
-import { makeReview } from './review.js?v=2026-12-24.3';
-import { makeRides, takeSync } from './rides.js?v=2026-12-24.3';
+import * as auth from './auth.js?v=2026-12-24.4';
+import { makeDesigner } from './designer.js?v=2026-12-24.4';
+import { makeProgress } from './progress.js?v=2026-12-24.4';
+import { makeReview } from './review.js?v=2026-12-24.4';
+import { makeRides, takeSync } from './rides.js?v=2026-12-24.4';
 
 takeSync();   // a Library Sync hand-off in the address, before anything else reads it
 
-export const PAGE_VERSION = '2026-12-24.3';   // change with every ?v= (index.html, the imports here, in designer.js and in rides.js)
+export const PAGE_VERSION = '2026-12-24.4';   // change with every ?v= (index.html, the imports here, in designer.js and in rides.js)
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = n => n.toLocaleString('en-US');
 const PHONE = matchMedia('(max-width: 820px)');
 const PELOTON = id => 'https://members.onepeloton.com/classes/cycling?modal=classDetailsModal&classId=' + encodeURIComponent(id);
+/** The class's timer: ours when it has PZified zones, sourdoughrides.com's when Peloton gives its zones (Power Zone, Christian Vande
+ *  Velde); '' when it has none. */
+const timerOf = i => D.zoned[i] ? 'timer.html?class=' + D.id[i]
+  : D.rpzList[D.rpz[i]] || D.insNames[D.ins[i]].includes('Christian Vande Velde') ? `https://sourdoughrides.com/ride/${encodeURIComponent(D.id[i])}/timer` : '';
 // Search folds case and accents, so "fur" finds "für".
 const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -31,12 +35,12 @@ export function unpack(c) {
   if (!c || c.v !== 1 || !Array.isArray(c.rows) || !Array.isArray(c.fields)) throw new Error('The class data came back in an unexpected shape.');
   const at = k => { const i = c.fields.indexOf(k); if (i < 0) throw new Error(`The class data has no "${k}" field.`); return i; };
   const fId = at('id'), fTitle = at('title'), fIns = at('instructor'), fAired = at('aired'), fDur = at('durS'), fTypes = at('types'),
-    fRpz = at('rpzType'), fLang = at('lang'), fDiff = at('difficulty'), fPurged = at('purged');
+    fRpz = at('rpzType'), fLang = at('lang'), fDiff = at('difficulty'), fPurged = at('purged'), fZones = c.fields.indexOf('hasZones');   // -1: a catalog from before the timer
   const n = c.rows.length;
   const d = {
     n, id: new Array(n), title: new Array(n), key: new Array(n), ins: new Uint16Array(n), aired: new Float64Array(n),
     min: new Uint16Array(n), len: new Uint8Array(n), types: new Array(n), rpz: new Uint8Array(n), lang: new Uint8Array(n),
-    diff: new Float32Array(n), purged: new Uint8Array(n),
+    diff: new Float32Array(n), purged: new Uint8Array(n), zoned: new Uint8Array(n),
     insNames: c.instructors.map(String), typeNames: c.types.map(String), langs: c.langs.map(String), rpzList: null, lens: null,
   };
   const rpzSeen = new Set(), minSeen = new Set();
@@ -53,7 +57,7 @@ export function unpack(c) {
     d.min[i] = Math.round((r[fDur] || 0) / 60); d.len[i] = lenAt.get(d.min[i]);
     d.types[i] = Array.isArray(r[fTypes]) ? r[fTypes] : [];
     d.rpz[i] = rpzAt.get(r[fRpz] || ''); d.lang[i] = r[fLang];
-    d.diff[i] = r[fDiff] == null ? NaN : r[fDiff]; d.purged[i] = r[fPurged] ? 1 : 0;
+    d.diff[i] = r[fDiff] == null ? NaN : r[fDiff]; d.purged[i] = r[fPurged] ? 1 : 0; d.zoned[i] = fZones >= 0 && r[fZones] ? 1 : 0;
   }
   d.newest = newest;
   // Year aired (local time), as an index from the first year: the year chart's buckets.
@@ -197,7 +201,7 @@ const designer = makeDesigner({
   mayDesign: () => mayDesign, rides, progress: makeProgress({ esc, link: PELOTON, mark: (id, on) => auth.api(session, on ? 'PUT' : 'DELETE', '/marks/' + id),
     signedOut: () => showSignin('Your sign-in expired. Please sign in again; the last mark wasn’t saved.') }),
   // One type per class, so the grid adds up: RPZ's, else Peloton's first ("Music (Cycling)" → "Music").
-  item: i => ({ id: D.id[i], title: D.title[i], ins: D.insNames[D.ins[i]], aired: D.aired[i], min: D.min[i], gone: !!D.purged[i],
+  item: i => ({ id: D.id[i], title: D.title[i], ins: D.insNames[D.ins[i]], aired: D.aired[i], min: D.min[i], gone: !!D.purged[i], timer: timerOf(i),
     type: D.rpzList[D.rpz[i]] || (D.typeNames[D.types[i][0]] || 'Other').replace(/ \(Cycling\)$/, '') }),
   esc, api: (method, path, body) => auth.api(session, method, path, body), progressOf: id => auth.challengeProgress(session, id), tag: () => catalogTag,
   signedOut: () => showSignin('Your sign-in expired. Please sign in again; your changes are kept.'),
@@ -357,10 +361,11 @@ function rowHtml(i, j) {
   const rpz = D.rpzList[D.rpz[i]];
   const lang = D.langs[D.lang[i]];
   const diff = isNaN(D.diff[i]) ? '' : `<span title="Peloton’s difficulty estimate">Difficulty ${D.diff[i].toFixed(1)}</span>`;
-  return `<div class="row${D.purged[i] ? ' gone' : ''}" role="listitem" style="top:${j * rowH}px">
+  const pick = designer.pick(i, D.id[i], D.title[i]), timer = !pick && timerOf(i);
+  return `<div class="row${D.purged[i] ? ' gone' : ''}${timer ? ' timed' : ''}" role="listitem" style="top:${j * rowH}px">
     <a class="t" href="${PELOTON(D.id[i])}" target="_blank" rel="noopener">${esc(D.title[i])}</a>
     <div class="m"><b>${esc(D.insNames[D.ins[i]])}</b><span>${dateFmt.format(new Date(D.aired[i] * 1000))}</span><span class="num">${D.min[i]} min</span>${rpz ? `<span class="pill">${esc(rpz)}</span>` : ''}${D.purged[i] ? '<span class="pill gone">Removed</span>' : ''}</div>
-    ${designer.pick(i, D.id[i], D.title[i])}
+    ${pick || (timer ? `<a class="btn timer" href="${esc(timer)}" target="_blank" rel="noopener" aria-label="Timer for ${esc(D.title[i])}">Timer</a>` : '')}
     <div class="m s">${types ? `<span>${esc(types)}</span>` : ''}${lang && lang !== 'english' ? `<span>${esc(LANG_NAME(lang))}</span>` : ''}${diff}</div>
   </div>`;
 }
@@ -493,6 +498,10 @@ async function signedIn(sessionPromise) {
 }
 async function start(token) {
   session = token;
+  try {   // signing in for the timer page: back to it
+    const back = sessionStorage.getItem('cyclingLibraryReturn'); sessionStorage.removeItem('cyclingLibraryReturn');
+    if (/^timer\.html\?class=[0-9a-f]{32}$/.test(back || '')) return location.replace(back);
+  } catch (e) {}
   gate('loading', 'Checking your sign-in…');
   $('who').textContent = auth.nameOf(token) ? `Signed in as ${auth.nameOf(token)}` : 'Signed in'; $('menuWho').hidden = false;
   try {

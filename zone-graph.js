@@ -1,0 +1,110 @@
+// A class's zone graph as SVG (FEATURES 21l; rpz-worker docs/library/TIMER.md), drawn from our own zones in the look of
+// sourdoughrides.com's public class graphs. Written from what those pictures show; none of his code is here.
+// segs: [{ a, b, z, spin }], seconds from the start of pedalling, b exclusive, no gaps. z may be a half zone (3.5): its line
+// sits between the two zones. Pure: no page, no network, so the tests can use it as it is.
+export const COLORS = { 1: '#8482FB', 2: '#32BBFF', 3: '#0ADAA6', 4: '#A6DA0D', 5: '#FFC61C', 6: '#E67C33', 7: '#E54455' };
+const DARK = '#1e293b', GRAY = '#64748b', PALE = '#94a3b8', FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif";
+const n1 = v => String(Math.round(v * 10) / 10);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+/** 0:45 is ":45" and 3:05 "3:05", as on his graphs. */
+export const span = s => `${s >= 60 ? Math.floor(s / 60) : ''}:${String(s % 60).padStart(2, '0')}`;
+const base = z => Math.min(7, Math.max(1, Math.floor(z)));
+
+/** seg ([start, end, zone, ...], seconds of the video, end inclusive) to segs; neighbors in the same zone become one. */
+export function fromSeg(seg, ped) {
+  const out = [];
+  for (let i = 0; i < seg.length; i += 3) {
+    const s = { a: seg[i] - ped, b: seg[i + 1] + 1 - ped, z: seg[i + 2] }, last = out[out.length - 1];
+    if (last && last.z === s.z) last.b = s.b; else out.push(s);
+  }
+  return out;
+}
+
+/** The dark line through the class. Spin-ups run along the top of zone 1. */
+const level = s => s.spin ? 1 : s.z - .5;
+function line(segs, X, Y) {
+  let d = '', y = null;
+  for (const s of segs) {
+    const next = n1(Y(level(s)));
+    d += y === null ? `M${n1(X(s.a))} ${next}` : next === y ? '' : `V${next}`;
+    d += `H${n1(X(s.b))}`; y = next;
+  }
+  return d;
+}
+
+/**
+ * Each segment's time, always centered on x: above the line, below it in zone 1. In a narrow segment beside a higher one it
+ * moves outward, 15 in from the bigger jump, as on his graphs. up and down: distance from the line; xs: the places to try, best first.
+ */
+function labels(segs, X, Y, { size, narrow, up, down }) {
+  return segs.map((s, i) => {
+    const below = s.z < 2 && !s.spin, x0 = X(s.a), x1 = X(s.b), mid = (x0 + x1) / 2, inset = narrow * 15 / 35, text = span(s.b - s.a);
+    const wall = o => o && (below ? o.z < s.z : o.z > s.z) ? Math.abs(o.z - s.z) : 0, l = wall(segs[i - 1]), r = wall(segs[i + 1]);
+    const side = x1 - x0 >= narrow || s.spin || (!l && !r) ? mid : r >= l ? x1 - inset : x0 + inset;
+    return { s, text, x: side, xs: [mid, side], y: Y(level(s)) + (below ? down : -up), half: text.length * size * .28, size };
+  });
+}
+/** Only the labels with room: on no other label and on no upright of the line. The hardest zones choose first. */
+function fitting(all, segs, X, Y, right) {
+  const kept = [], up = segs.slice(1).map((s, i) => [X(s.a), Y(level(s)), Y(level(segs[i]))]);
+  const free = (l, x) => x - l.half > X(segs[0].a) && x + l.half < right && kept.every(k => Math.abs(k.x - x) > k.half + l.half + 2 || Math.abs(k.y - l.y) > l.size) &&
+    up.every(([u, p, q]) => Math.abs(u - x) > l.half + 1.5 || Math.min(p, q) > l.y || Math.max(p, q) < l.y - l.size * .8);
+  for (const l of [...all].sort((p, q) => q.s.z - p.s.z || (q.s.b - q.s.a) - (p.s.b - p.s.a))) {
+    const x = l.xs.find(v => free(l, v));
+    if (x !== undefined) kept.push({ ...l, x });
+  }
+  return kept;
+}
+
+/** Seconds in each zone; 3.5 counts in zone 3, as a Sweet Spot does on his graphs. */
+export const inZones = segs => segs.reduce((o, s) => { o[base(s.z)] = (o[base(s.z)] || 0) + s.b - s.a; return o; }, {});
+/** TSS the way his graphs count it: each zone's time at one intensity. */
+const IF = { 1: .55, 2: .725, 3: .9, 4: 1, 5: 1.25, 6: 1.425, 7: 1.75 };
+export const graphTss = segs => Math.floor(Object.entries(inZones(segs)).reduce((t, [z, s]) => t + s * IF[z] ** 2.5, 0) / 36 + 1e-9);
+
+/**
+ * The full graph, 1120 x 540. c: { title, who, dur, warm, cool, segs } (seconds; who = "Instructor · Sun 01 Jun 2025").
+ * tidy: leave out the times that would lie over each other (his graph writes every one). at (seconds): the timer's moving line.
+ */
+export function fullGraph(c, { tidy = false, at = null } = {}) {
+  const W = 1020, H = 360, band = H / 7, X = t => 60 + t / c.dur * W, Y = v => H - v * band, time = inZones(c.segs);
+  const text = (x, y, size, weight, fill, t, more = '') => `<text x="${n1(x)}" y="${n1(y)}" font-size="${size}" font-weight="${weight}" fill="${fill}"${more}>${t}</text>`;
+  let g = '';
+  for (let z = 7; z >= 1; z--) {
+    const y = n1(H - z * band), h = n1(band), ink = z >= 3 && z <= 5 ? DARK : '#fff', mid = H - (z - .5) * band + 5;
+    g += `<path fill="${COLORS[z]}" fill-opacity=".35" d="M60 ${y}h${W}v${h}H60z"/><path fill="${COLORS[z]}" d="M0 ${y}h60v${h}H0z"/>` +
+      text(30, mid, 15, 700, ink, 'Z' + z) + (time[z] ? text(30, mid + 14, 10, 500, ink, span(time[z])) : '');
+  }
+  g += `<path stroke="#fff" stroke-width="2" d="${[1, 2, 3, 4, 5, 6].map(z => `M60 ${n1(H - z * band)}h${W}`).join('')}"/>`;
+  g += `<path fill="none" stroke="${DARK}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="${line(c.segs, X, Y)}"/>`;
+  const all = labels(c.segs, X, Y, { size: 10, narrow: 35, up: 8, down: 16 });
+  g += `<g font-size="10" font-weight="600" fill="${DARK}">${(tidy ? fitting(all, c.segs, X, Y, 1080) : all).map(l => `<text x="${n1(l.x)}" y="${n1(l.y)}">${l.text}</text>`).join('')}</g>`;
+  for (let m = 0; m * 60 <= c.dur; m += 5) g += `<path stroke="#e2e8f0" d="M${n1(X(m * 60))} 360v8"/>` + text(X(m * 60), 384, 11, 500, GRAY, m);
+  if (at !== null) g += `<path stroke="#ef4444" stroke-width="3" d="M${n1(X(at))} 0v360"/>`;
+  const stat = (x, name, v, size) => text(x, 48, size ? 10 : 11, 500, PALE, name, ' letter-spacing=".5"') + text(x, 68, size || 14, size ? 700 : 600, DARK, v);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="540" viewBox="0 0 1120 540" font-family="${FONT}"><path fill="#fff" d="M0 0h1120v540H0z"/>` +
+    text(32, 50, 22, 600, DARK, esc(c.title)) + text(32, 74, 14, 400, GRAY, esc(c.who)) +
+    stat(732, 'WARM UP', span(c.warm)) + stat(822, 'MAIN SET', span(c.dur - c.warm - c.cool)) + stat(912, 'COOL DOWN', span(c.cool)) + stat(1022, 'TSS', graphTss(c.segs), 20) +
+    `<g transform="translate(20 88)" text-anchor="middle">${g}</g></svg>`;
+}
+
+/**
+ * The same look at a phone's own size (W x H in CSS px, text stays readable), for the timer: from..to is the part shown,
+ * at (seconds) the moving line.
+ */
+export function phoneGraph(c, { W = 358, H = 240, from = 0, to = c.dur, at = null } = {}) {
+  const x0 = 26, top = 2, h = H - 20, band = h / 7, X = t => x0 + (t - from) / (to - from) * (W - x0), Y = v => top + h - v * band;
+  const segs = c.segs.filter(s => s.b > from && s.a < to).map(s => ({ ...s, a: Math.max(s.a, from), b: Math.min(s.b, to) }));
+  let g = '';
+  for (let z = 7; z >= 1; z--) g += `<path fill="${COLORS[z]}" fill-opacity=".35" d="M${x0} ${n1(Y(z))}H${W}v${n1(band)}H${x0}z"/><path fill="${COLORS[z]}" d="M0 ${n1(Y(z))}h${x0}v${n1(band)}H0z"/><text x="${x0 / 2}" y="${n1(Y(z - .5) + 4)}" fill="${z >= 3 && z <= 5 ? DARK : '#fff'}" font-weight="700">Z${z}</text>`;
+  g += `<path stroke="#fff" d="${[1, 2, 3, 4, 5, 6].map(z => `M${x0} ${n1(Y(z))}H${W}`).join('')}"/>`;
+  g += `<path fill="none" stroke="${DARK}" stroke-width="2" stroke-linejoin="round" d="${line(segs, X, Y)}"/>`;
+  const part = to - from < c.dur;
+  // A label tells the segment's whole length, also when only a part of it is in view.
+  const all = labels(segs, X, Y, { size: 11, narrow: 24, up: 5, down: 13 }).map((l, i) => { const o = c.segs.find(v => v.b > segs[i].a), t = span(o.b - o.a); return { ...l, text: t, half: t.length * 3.1 }; });
+  g += `<g fill="${DARK}" font-weight="600">${fitting(all, segs, X, Y, W).map(l => `<text x="${n1(l.x)}" y="${n1(l.y)}">${l.text}</text>`).join('')}</g>`;
+  const every = part ? 60 : c.dur > 2700 ? 600 : 300;
+  for (let t = Math.ceil(from / every) * every; t <= to; t += every) g += `<text x="${n1(Math.min(W - 7, X(t)))}" y="${H - 3}" fill="${GRAY}" font-weight="500">${t / 60}</text>`;
+  if (at !== null) g += `<path stroke="#ef4444" stroke-width="2" d="M${n1(X(at))} ${top}v${n1(h)}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${FONT}" font-size="11" text-anchor="middle">${g}</svg>`;
+}

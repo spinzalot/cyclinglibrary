@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Timer · Cycling Library</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css?v=2026-12-24.4">
+</head>
+<body>
+<header class="nav"><a class="brand" href="./">‹ Cycling Library</a></header>
+<main class="ride">
+  <p class="card" id="rMsg" role="status">Loading…</p>
+  <button type="button" class="btn primary" id="rSignin" hidden>Sign in</button>
+  <div id="rClass" hidden>
+    <h1><span id="rTitle"></span> <span class="zb" id="rDraft" hidden>Draft zones, not checked yet</span></h1>
+    <p class="about muted small"><span id="rAbout"></span> · <a id="rPeloton" target="_blank" rel="noopener">Peloton ↗</a></p>
+  </div>
+  <div id="rTimer" class="card" hidden>
+    <p class="small" id="rHint"></p>
+    <div id="rNow"><div><p id="rZone"></p><p id="rOf"></p></div><p class="num" id="rLeft" role="timer"></p></div>
+    <ul id="rNext" aria-label="Coming up"></ul>
+    <div class="rkeys"><button type="button" class="btn" data-by="-10" aria-label="Back 10 seconds">−10</button><button type="button" class="btn" data-by="-1" aria-label="Back 1 second">−1</button>
+      <button type="button" class="btn primary" id="rGo">Start</button>
+      <button type="button" class="btn" data-by="1" aria-label="Ahead 1 second">+1</button><button type="button" class="btn" data-by="10" aria-label="Ahead 10 seconds">+10</button></div>
+    <div id="rClose" role="img" aria-label="The next few minutes of the class’s zones"></div>
+    <p class="rtime small muted num"><span id="rDone"></span><span id="rToGo"></span></p>
+    <button type="button" class="linkbtn" id="rAgain" hidden>Start over</button>
+    <p class="small muted" id="rAwake" hidden>Tap anywhere to keep the screen on.</p>
+    <p id="rSay" class="sr" aria-live="polite"></p>
+  </div>
+  <div id="rWhole" role="img" aria-label="The zones of the whole class" hidden></div>
+  <details class="card" id="rSync">
+    <summary>Library Timer: open this at the right second</summary>
+    <p class="small">During a class, one tap on Peloton’s website opens this timer where you are in the class. Power Zone and Christian Vande Velde classes open the timer on sourdoughrides.com.</p>
+    <div id="rMark"><p class="small">Set up once: drag this to your bookmarks bar. On Android, copy it and paste it as a bookmark’s address. Then, during a class, tap it on members.onepeloton.com.</p>
+      <p class="dline"><a class="btn" id="rBookmark" href="#" title="Drag me to your bookmarks bar">⏱ Library Timer</a> <button type="button" class="btn" id="rCopy">Copy it (Android)</button></p></div>
+    <div id="rPhone" hidden><p class="small">Set up once: add the shortcut. Then, during a class, open members.onepeloton.com in Safari and tap <b>Share</b> › <b>Library Timer</b>. The first time, tap <b>Allow</b>. Shortcuts need <b>Settings › Apps › Shortcuts › Advanced › Allow Running Scripts</b>.</p>
+      <p><a class="btn" id="rShortcut" target="_blank" rel="noopener">＋ Get Library Timer</a></p></div>
+    <p class="small" id="rNoShortcut" hidden>The iPhone and iPad shortcut isn’t ready yet. Until then, press Start when the class countdown reaches 0.</p>
+    <p class="dnote" id="rCopied" role="status"></p>
+  </details>
+</main>
+<script type="module" src="timer.js?v=2026-12-24.4"></script>
+</body>
+</html>

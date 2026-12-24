@@ -1,14 +1,15 @@
 // The Cycling Library browser (rpz-worker docs/library/LIBRARY.md, FEATURES 21b). Signs in, gets the catalog
 // (auth.js keeps it in Cache Storage under its ETag), unpacks it into one array per field, then filters, counts and
 // draws in the browser: nothing is sent to the Worker while browsing.
-import * as auth from './auth.js?v=2026-12-23.1';
-import { makeDesigner } from './designer.js?v=2026-12-23.1';
-import { makeProgress } from './progress.js?v=2026-12-23.1';
-import { makeRides, takeSync } from './rides.js?v=2026-12-23.1';
+import * as auth from './auth.js?v=2026-12-24.1';
+import { makeDesigner } from './designer.js?v=2026-12-24.1';
+import { makeProgress } from './progress.js?v=2026-12-24.1';
+import { makeReview } from './review.js?v=2026-12-24.1';
+import { makeRides, takeSync } from './rides.js?v=2026-12-24.1';
 
 takeSync();   // a Library Sync hand-off in the address, before anything else reads it
 
-export const PAGE_VERSION = '2026-12-23.1';   // change with every ?v= (index.html, the imports here, in designer.js and in rides.js)
+export const PAGE_VERSION = '2026-12-24.1';   // change with every ?v= (index.html, the imports here, in designer.js and in rides.js)
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = n => n.toLocaleString('en-US');
@@ -200,6 +201,12 @@ const designer = makeDesigner({
     type: D.rpzList[D.rpz[i]] || (D.typeNames[D.types[i][0]] || 'Other').replace(/ \(Cycling\)$/, '') }),
   esc, api: (method, path, body) => auth.api(session, method, path, body), progressOf: id => auth.challengeProgress(session, id), tag: () => catalogTag,
   signedOut: () => showSignin('Your sign-in expired. Please sign in again; your changes are kept.'),
+  review: makeReview({ esc, api: (method, path, body) => auth.api(session, method, path, body), link: PELOTON, phone: () => PHONE.matches,
+    signedOut: () => showSignin('Your sign-in expired. Please sign in again; zones you hadn’t saved are still open.'),
+    item(id) {
+      const i = (rowAt ||= new Map(D.id.map((x, n) => [x, n]))).get(id);
+      return i === undefined ? null : { title: D.title[i], instructor: D.insNames[D.ins[i]], aired: D.aired[i], date: dateFmt.format(new Date(D.aired[i] * 1000)) };
+    } }),
   classes() {
     return ruleRows ||= Array.from({ length: D.n }, (_, i) => ({ id: D.id[i], key: D.key[i], ins: D.insNames[D.ins[i]], types: D.types[i].map(t => D.typeNames[t]),
       rpz: D.rpzList[D.rpz[i]] || null, lang: D.langs[D.lang[i]] || null, min: D.min[i], aired: D.aired[i], purged: D.purged[i] }));
@@ -489,9 +496,9 @@ async function start(token) {
   gate('loading', 'Checking your sign-in…');
   $('who').textContent = auth.nameOf(token) ? `Signed in as ${auth.nameOf(token)}` : 'Signed in'; $('menuWho').hidden = false;
   try {
-    const { data, tag, designer: designs } = await auth.catalog(token, m => gate('loading', m));
+    const { data, tag, designer: designs, reviewer } = await auth.catalog(token, m => gate('loading', m));
     gate('loading', 'Getting the classes ready…');
-    D = unpack(data); catalogTag = tag; ruleRows = rowAt = null; mayDesign = designs;
+    D = unpack(data); catalogTag = tag; ruleRows = rowAt = null; mayDesign = designs; $('zonesBtn').hidden = !reviewer;
   } catch (e) {
     if (e.status === 401) return showSignin(e.body?.error === 'SIGNIN_EXPIRED' ? 'Your sign-in expired. Please sign in again.' : '');
     if (e.status === 403) {
@@ -521,7 +528,7 @@ $('menuBtn').onclick = () => menu($('menu').hidden);
 document.addEventListener('click', e => { if (!e.target.closest('#menuBtn')) menu(false); }, true);   // a choice in it, or a tap anywhere else
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('menu').hidden) { menu(false); $('menuBtn').focus(); } });
 $('menu').addEventListener('focusout', e => { if (e.relatedTarget && !e.relatedTarget.closest('#menu, #menuBtn')) menu(false); });
-function go(where) { if (D && !$('work').hidden) ({ classes: designer.toClasses, challenges: designer.toList, rides: designer.toRides })[where](); }
+function go(where) { if (D && !$('work').hidden) ({ classes: designer.toClasses, challenges: designer.toList, rides: designer.toRides, zones: designer.toZones })[where](); }
 $('menu').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
 $('brand').addEventListener('click', e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); go('classes'); });
 

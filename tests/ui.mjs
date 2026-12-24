@@ -3,7 +3,7 @@
 // If-None-Match and gets 304), every filter's matches and counts checked against an independent count in Node, chart
 // taps, the challenge designer (rules, hand picks, live count, save, conflicts, the kept draft), the list drawing only the rows on screen, the Peloton link, sort, filters kept in the URL, Help, sign-out;
 // then the phone layout (iPhone 13 and the narrow iPhone SE): the Filters sheet, Classes | Charts tabs, no sideways scrolling.
-// Usage: node tests/ui.mjs [desktop | phone]   (one half only, so the two can run side by side)     Screenshots go to tests/screenshots/ (git-ignored).
+// Usage: node tests/ui.mjs [desktop | phone | review]   (one part only, so they can run side by side)     Screenshots go to tests/screenshots/ (git-ignored).
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, mkdirSync } from 'node:fs';
@@ -18,6 +18,9 @@ const shots = join(root, 'tests/screenshots');
 mkdirSync(shots, { recursive: true });
 
 const CAT = makeCatalog({ classes: 20000, seed: 3 });
+// Three classes to review zones for: a Tabata, a HIIT class and, much older, a Progression. Titles only, so every count still holds.
+const ZONED = [300, 40, 9000].map((n) => CAT.rows.findIndex((r, i) => i >= n && !r[4 + 8]));   // [12] = purged
+['30 min Tabata Ride', '30 min HIIT Ride', '30 min Progression Ride'].forEach((t, i) => { CAT.rows[ZONED[i]][1] = t; });
 const CAT_JSON = JSON.stringify(CAT);
 const TAG = '"lib-test0001"';
 const WORKER = 'https://rpz-worker.spinzalot88.workers.dev';
@@ -54,13 +57,26 @@ const ok = (cond, what) => { if (cond) { passes++; console.log('  ✓', what); }
 
 // The fake Worker. mode: 'ok' | 'denied' | 'expired' | 'down'. Records each catalog request's If-None-Match and answer.
 function fakeWorker(ctx) {
-  const st = { mode: 'ok', calls: [], tag: TAG, designer: true, saves: [], challenges: new Map(), refuse: null, rides: new Map(), marks: new Set(), markCalls: [], failMark: 0, syncedAt: null, posts: [], failRides: 0, rideGets: 0, opens: [] };
+  const st = { mode: 'ok', calls: [], tag: TAG, designer: true, saves: [], challenges: new Map(), refuse: null, rides: new Map(), marks: new Set(), markCalls: [], failMark: 0, syncedAt: null, posts: [], failRides: 0, rideGets: 0, reviewer: false, zones: new Map(), zoneSaves: [], opens: [] };
   ctx.route('https://accounts.google.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
   ctx.route(WORKER + '/**', async (route) => {
     const req = route.request(), url = new URL(req.url());
-    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'ETag, X-Library-Designer', ...(st.designer ? { 'X-Library-Designer': '1' } : {}) };
+    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'ETag, X-Library-Designer, X-Library-Reviewer', ...(st.reviewer ? { 'X-Library-Reviewer': '1' } : {}), ...(st.designer ? { 'X-Library-Designer': '1' } : {}) };
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'Access-Control-Allow-Headers': 'Authorization, If-None-Match, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE' } });
     const say = (status, o) => route.fulfill({ status, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify(o) });
+    const zn = /^\/library\/api\/zones(?:\/(\w+))?$/.exec(url.pathname);
+    if (zn) {
+      if (st.mode === 'expired') return say(401, { ok: false, error: 'SIGNIN_EXPIRED' });
+      const z = st.zones.get(zn[1]);
+      if (!zn[1]) return say(200, { ok: true, zones: [...st.zones].map(([id, p]) => [id, p.status === 'approved' ? 1 : 0, p.author ? 1 : 0]) });
+      if (req.method() === 'PUT') {
+        const b = req.postDataJSON();
+        if (b.baseVersion !== z.version) return say(409, { ok: false, stale: true, error: 'These zones changed since you opened them. Open the class again.' });
+        st.zoneSaves.push({ id: zn[1], ...b });
+        Object.assign(z, { seg: b.seg, status: b.approve ? 'approved' : 'draft', author: 'Test Rider', version: z.version + 1 });
+      }
+      return say(200, { ok: true, profile: z });
+    }
     const prog = /^\/library\/api\/challenges\/(\w+)\/progress$/.exec(url.pathname);
     if (prog) {
       const c = st.challenges.get(prog[1]);
@@ -128,7 +144,7 @@ const clickOpt = (page, f, label) => page.locator(`#filters .opt[data-f="${f}"]`
 // Every ?v= names the same release, so a browser never mixes an old file with a new one.
 const versions = ['index.html', 'app.js', 'designer.js', 'rides.js'].flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/\?v=([\d.-]+\d)/g)].map((m) => m[1]));
 const pageVersion = /PAGE_VERSION = '([^']+)'/.exec(readFileSync(join(root, 'app.js'), 'utf8'))[1];
-ok(versions.length === 10 && versions.every((v) => v === pageVersion), `every ?v= is the page version (${pageVersion})`);
+ok(versions.length === 11 && versions.every((v) => v === pageVersion), `every ?v= is the page version (${pageVersion})`);
 // The rules file is shared with rpz-worker (its loader works challenges out with it): the copies must be the same.
 const shared = join(root, '../rpz-worker/scripts/lib/challenge-rules.mjs');
 if (existsSync(shared)) ok(readFileSync(shared, 'utf8') === readFileSync(join(root, 'challenge-rules.js'), 'utf8'), 'challenge-rules.js is the same as rpz-worker\'s');
@@ -419,11 +435,102 @@ async function trackingTests(ctx, page, st) {
   await page.waitForSelector('#work:not([hidden])');   // settled: the next test changes the Worker's answers
 }
 
+// ---- zone review (21e) ----
+/** A made-up profile: [seconds, zone, resistance, cadence] a piece, the video starting 60 s before the pedalling. */
+function zoned(list) {
+  let t = 60; const seg = [], targets = [];
+  for (const [sec, z, r, c] of list) { seg.push(t, t + sec - 1, z); targets.push([t, t + sec - 1, r - 5, r + 5, c - 5, c + 5]); t += sec; }
+  return { seg, ruleSeg: seg, targets, status: 'draft', author: null, version: 1, updatedAt: '2026-12-24T12:00:00.000Z', ped: 60 };
+}
+async function reviewTests(browser, name, opts) {
+  console.log(`Zone review (${name})`);
+  const ctx = await browser.newContext(opts), st = fakeWorker(ctx), phone = !!opts.hasTouch, errs = [];
+  const [tab, hiit, prog] = ZONED.map((i) => CAT.rows[i][0]);
+  const tabata = Array.from({ length: 48 }, (_, i) => i % 2 ? [10, 1, 25, 80] : [20, 6, 60, 95]);
+  st.zones.set(tab, zoned([[300, 2, 30, 85], ...tabata, [720, 1, 28, 80], [60, 1, 25, 80]]));
+  st.zones.set(hiit, zoned([[300, 2, 30, 85], [600, 3.5, 45, 80], [840, 5, 55, 80], [60, 1, 25, 80]]));
+  st.zones.set(prog, zoned([[300, 2, 30, 85], [300, 2, 35, 85], [180, 3, 40, 85], [120, 3.5, 45, 85], [60, 4, 50, 85], [180, 2, 25, 85], [600, 5, 55, 80], [60, 1, 25, 80]]));
+  await ctx.addInitScript((t) => localStorage.setItem('rpzToken', t), TOKEN);
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errs.push(e.message));
+  let asked = 0, yes = false;
+  p.on('dialog', (d) => { asked++; return yes ? d.accept() : d.dismiss(); });
+  const text = (s) => p.textContent(s), tap = (s) => p.locator(s).click(), Z = (w) => tap(`#zClass [data-z="${w}"]`), fits = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  const shown = async () => [await text('.zseg b'), await text('.zseg .num')].join(', ');
+  await p.goto(BASE); await p.waitForSelector('#work:not([hidden])');
+  await p.click('#menuBtn');
+  ok(await p.isHidden('#zonesBtn'), 'not offered to a designer who isn\'t a reviewer');
+  st.reviewer = true;
+  await p.reload(); await p.waitForSelector('#work:not([hidden])');
+  await go(p, 'zones'); await p.waitForSelector('.zitem');
+  ok((await p.$$eval('.zitem', (b) => b.map((x) => x.dataset.id))).join() === [prog, hiit, tab].join(), 'the Progression first, though the oldest; then newest first');
+  ok((await p.locator('.zitem .zb').allTextContents()).every((t) => t === 'Draft') && (await text('#zCount')).startsWith('3 classes to review'), 'each one labelled a draft');
+  ok(await p.isHidden('#listWrap') && await p.isHidden('#dList') && await fits(), 'the review has the page to itself, nothing runs off the screen');
+  await p.screenshot({ path: join(shots, `zones-${name}-list.png`) });
+  await p.selectOption('#zKind', 'tab');
+  ok(await p.locator('.zitem').count() === 1, 'one type of class only');
+  await p.selectOption('#zKind', '');
+
+  await tap(`.zitem[data-id="${prog}"]`); await p.waitForSelector('#zSvg');
+  ok(await p.isVisible('#zSide') === !phone && await fits(), phone ? 'the class has the screen to itself' : 'the list stays beside the class');
+  ok(await p.locator('.zbar').count() === 8 && await p.locator('.ztar').count() === 16 && await shown() === 'Segment 3 of 8, 10:00 to 13:00', 'the graph: zones, resistance and cadence; times from the pedalling start');
+  ok((await text('#zClass')).includes('resistance 35–45, cadence 80–90. The rule said 3') && (await text('#zClass h2')).includes('Draft') && (await text('[data-z="approve"]')) === 'Accept draft' && await p.isDisabled('[data-z="save"]'), 'what Peloton asks and what the rule said; nothing to save yet');
+  ok(await p.$$eval('#zClass button', (b) => b.every((x) => { const r = x.getBoundingClientRect(), c = document.getElementById('zClass').getBoundingClientRect(); return r.left >= c.left && r.right <= c.right; })), 'every button inside the card');
+  await p.screenshot({ path: join(shots, `zones-${name}-class.png`), fullPage: true });
+  // Pick by tapping the graph, above a low bar too
+  const box = await p.locator('#zSvg').boundingBox();
+  const at = async (min, y) => p.mouse.click(box.x + (34 + (min / 30) * (box.width - 40)), box.y + y);
+  await at(24, 60); ok((await text('.zseg b')) === 'Segment 7 of 8', 'a tap on the graph picks the segment there');
+  await at(16.5, 30); ok((await text('.zseg b')) === 'Segment 6 of 8', 'above a low bar too');
+  await Z('prev'); await Z('prev');
+  // Edit: zone, ends, split, join, undo
+  await tap('[data-zone="5"]');
+  ok((await p.getAttribute('[data-zone="5"]', 'aria-pressed')) === 'true' && (await text('[data-z="approve"]')) === 'Approve my version' && (await text('#zClass h2')).includes('Not saved'), 'a zone changed: approve says it\'s my version');
+  await Z('b+'); await Z('a-');
+  ok(await shown() === 'Segment 4 of 8, 12:55 to 15:05', 'both ends moved by 5 seconds');
+  await Z('split'); ok((await text('.zseg b')) === 'Segment 4 of 9', 'split in two');
+  await Z('undo'); await Z('join'); ok(await shown() === 'Segment 4 of 7, 12:55 to 16:00', 'undone; joined with the next');
+  await Z('undo'); await Z('undo'); await Z('undo');
+  ok(await shown() === 'Segment 4 of 8, 13:00 to 15:00', 'undo goes back a step at a time');
+  for (let i = 0; i < 14; i++) await Z('b+');
+  ok(await shown() === 'Segment 4 of 8, 13:00 to 15:55', 'the next segment keeps 5 seconds');
+  for (let i = 0; i < 11; i++) await Z('undo');
+  ok(await p.isDisabled('[data-z="undo"]') === false, 'steps left to undo');
+  // Leaving with unsaved changes asks; the menu keeps them
+  await Z('skip'); ok(asked === 1 && (await text('#zClass h2')).includes('Progression'), 'Skip asks before dropping changes');
+  await go(p, 'classes'); await go(p, 'zones'); ok((await text('#zClass h2')).includes('Not saved'), 'another page and back: the changes are still there');
+  await Z('save'); await p.waitForFunction(() => document.getElementById('zNote').textContent.includes('Draft saved'));
+  const s1 = st.zoneSaves[0];
+  ok(s1.id === prog && s1.approve === false && s1.baseVersion === 1 && s1.seg[11] === 5 && s1.seg.every((v, i) => i % 3 || !i || v === s1.seg[i - 2] + 1), 'saved as a draft, without gaps');
+  ok((await text('#zClass h2')).includes('Edited draft') && (await p.locator(`.zitem[data-id="${prog}"] .zb`).textContent()) === 'Edited draft', 'and labelled so');
+  await Z('approve'); await p.waitForFunction(() => document.querySelector('#zClass h2').textContent.includes('HIIT'));
+  ok(st.zoneSaves[1].approve && st.zoneSaves[1].baseVersion === 2 && (await text('#zNote')).startsWith('Approved: 30 min Progression Ride'), 'approved, and the next class opens');
+  // Someone else saved it first
+  st.zones.get(hiit).version = 5;
+  await Z('approve'); await p.waitForFunction(() => document.getElementById('zNote').textContent.includes('changed since'));
+  ok(st.zoneSaves.length === 2 && (await text('#zClass h2')).includes('HIIT'), 'a stale save says so and stays');
+  // Short efforts: too narrow to tap, so ‹ ›
+  await Z('skip'); await p.waitForFunction(() => document.querySelector('#zClass h2').textContent.includes('Tabata'));
+  await Z('next'); await Z('next');
+  ok(await shown() === 'Segment 4 of 51, 5:30 to 5:50' && await fits(), 'a Tabata: from effort to effort with ›');
+  await p.screenshot({ path: join(shots, `zones-${name}-tabata.png`), fullPage: true });
+  if (phone) {
+    ok(await p.$$eval('#zClass button:not([hidden]), #zBack', (b) => b.every((x) => x.getBoundingClientRect().height >= 40 && x.getBoundingClientRect().width >= 32)), 'every button is big enough for a finger');
+    await tap('#zBack'); ok(await p.isVisible('#zSide') && await p.isHidden('#zClass'), 'back to the list');
+  }
+  await tap('[data-show="done"]');
+  ok(await p.locator('.zitem').count() === 1 && (await p.locator('.zitem .zb').textContent()) === 'Approved', 'Approved lists it');
+  await tap('.zitem'); await p.waitForFunction(() => document.querySelector('#zClass h2').textContent.includes('Approved'));
+  ok(await p.isDisabled('[data-z="approve"]'), 'an approved class opens too, nothing to approve until changed');
+  ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join('; ') : ''));
+  await ctx.close();
+}
+
 const browser = await chromium.launch();
 const PART = process.argv[2];
 try {
   // ================= desktop =================
-  if (PART !== 'phone') {
+  if (!PART || PART === 'desktop') {
   console.log('Desktop (1400×900)');
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const st = fakeWorker(ctx);
@@ -738,7 +845,7 @@ try {
   }
   // ================= phone =================
   // Not Safari (Chrome on an iPhone): x-safari-https: hands the address to Safari. An iPad calls itself a Mac.
-  if (PART !== 'desktop') for (const [who, ua, touch] of [['Chrome on an iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/143.0 Mobile/15E148 Safari/604.1', 5],
+  if (!PART || PART === 'phone') for (const [who, ua, touch] of [['Chrome on an iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/143.0 Mobile/15E148 Safari/604.1', 5],
     ['Safari on an iPad', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15', 5], ['Safari on a Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15', 0]]) {
     const c = await browser.newContext({ userAgent: ua });
     fakeWorker(c);
@@ -753,7 +860,7 @@ try {
     }
     await c.close();
   }
-  for (const [name, scheme] of PART === 'desktop' ? [] : [['iPhone 13', 'light'], ['iPhone SE', 'dark']]) {
+  for (const [name, scheme] of PART && PART !== 'phone' ? [] : [['iPhone 13', 'light'], ['iPhone SE', 'dark']]) {
     console.log(`Phone (${name}, set to ${scheme})`);
     const pctx = await browser.newContext({ ...devices[name], colorScheme: scheme });
     const pst = fakeWorker(pctx);
@@ -791,7 +898,7 @@ try {
     ok(await p.isVisible('#list .row') && !(await p.isVisible('#chIns')), 'Classes tab: the list again');
     ok(await p.evaluate(() => getComputedStyle(document.body).backgroundColor) === 'rgb(245, 245, 245)', `light, on a phone set to ${scheme}`);
     await p.tap('#menuBtn');
-    ok(await p.evaluate(() => { const r = document.getElementById('menu').getBoundingClientRect(); return r.left >= 0 && r.right <= screen.width && [...document.querySelectorAll('#menu button')].every((b) => b.getBoundingClientRect().height >= 40); }), 'the menu fits, each line big enough to tap');
+    ok(await p.evaluate(() => { const r = document.getElementById('menu').getBoundingClientRect(); return r.left >= 0 && r.right <= screen.width && [...document.querySelectorAll('#menu button:not([hidden])')].every((b) => b.getBoundingClientRect().height >= 40); }), 'the menu fits, each line big enough to tap');
     await p.screenshot({ path: join(shots, `phone-${scheme}-menu.png`) });
     await p.tap('#challengesBtn');
     await p.waitForSelector('#dItems .ditem');
@@ -869,6 +976,8 @@ try {
     ok(!perr.length, 'no page errors' + (perr.length ? ': ' + perr.join('; ') : ''));
     await pctx.close();
   }
+  if (!PART || PART === 'review') await Promise.all([reviewTests(browser, 'computer', { viewport: { width: 1400, height: 900 } }),
+    reviewTests(browser, 'iPhone 13', devices['iPhone 13']), reviewTests(browser, 'iPhone SE', devices['iPhone SE'])]);
 } finally {
   await browser.close();
   server.close();

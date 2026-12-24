@@ -7,7 +7,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Cycling Library">
-<link rel="stylesheet" href="styles.css?v=2026-12-23.1">
+<link rel="stylesheet" href="styles.css?v=2026-12-24.1">
 </head>
 <body class="gated view-list">
 <header class="nav">
@@ -19,6 +19,7 @@
       <button type="button" id="classesBtn" data-go="classes">Classes</button>
       <button type="button" id="challengesBtn" data-go="challenges">Challenges</button>
       <button type="button" id="ridesBtn" data-go="rides">My rides</button>
+      <button type="button" id="zonesBtn" data-go="zones" hidden>Zone review</button>
     </div>
     <button type="button" data-help="">Help</button>
     <div class="who" id="menuWho" hidden><span id="who"></span>
@@ -166,6 +167,20 @@
           <span class="spacer"></span><button class="btn" type="button" id="rBack">All challenges</button></div>
         </div>
       </div>
+      <div id="zoneView" hidden>
+        <div class="ptitle"><h1>Zone review<button type="button" class="hq" data-help="h-zones" aria-label="Help with zone review" title="Help with zone review">?</button></h1><p id="zCount"></p></div>
+        <p class="dnote" id="zNote" role="status" hidden></p>
+        <button type="button" class="linkbtn" id="zBack">‹ All classes to review</button>
+        <div id="zSplit">
+          <div class="card" id="zSide">
+            <div class="dline"><span class="seg" id="zShow" role="group" aria-label="Which classes"><button type="button" data-show="todo">To review</button><button type="button" data-show="done">Approved</button></span>
+              <select id="zKind" aria-label="Type of class"></select></div>
+            <div id="zList"></div>
+            <button class="btn" type="button" id="zMore" hidden>Show more</button>
+          </div>
+          <div class="card" id="zClass" hidden></div>
+        </div>
+      </div>
       <div id="dEdit" hidden>
         <div class="dhead"><input type="text" id="dName" maxlength="80" placeholder="Challenge name" aria-label="Challenge name" autocomplete="off">
           <button type="button" class="hq" data-help="h-challenges" aria-label="Help with challenges" title="Help with challenges">?</button></div>
@@ -274,6 +289,6 @@
 </dialog>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script type="module" src="app.js?v=2026-12-23.1"></script>
+<script type="module" src="app.js?v=2026-12-24.1"></script>
 </body>
 </html>

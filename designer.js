@@ -5,7 +5,7 @@
 // same code the weekly refresh uses (challenge-rules.js); a save sends the definition and the classes it gives.
 // Every tester gets (21f) the list, a challenge's progress with their rides, and My rides (rides.js);
 // only designers get New challenge and Edit.
-import { resolve, ruleTest, checkDefinition, MAX_CLASSES } from './challenge-rules.js?v=2026-12-23.1';
+import { resolve, ruleTest, checkDefinition, MAX_CLASSES } from './challenge-rules.js?v=2026-12-24.1';
 
 const DRAFT_KEY = 'cyclingLibraryDraft';
 const $ = id => document.getElementById(id);
@@ -15,13 +15,13 @@ const plural = (n, one, many = one + 's') => `${n.toLocaleString('en-US')} ${n =
  * page: { esc, api(method, path, body), tag(), classes(): every class as challenge-rules.js takes it plus `purged`,
  *   index(id): its place in the catalog, getFilters(): the filters in use as a rule, setFilters(rule | null), words(rule): [text],
  *   progressOf(id): a challenge's {challenge, classes, rides, marks}, render(): draw the page again, mayDesign(), item(i): a class for progress.js,
- *   rides: rides.js's panel, progress: progress.js's }
+ *   rides: rides.js's panel, progress: progress.js's, review: review.js's }
  */
 export function makeDesigner(page) {
   const { esc } = page;
   let open = false, list = null, draft = null, busy = false;
   let set = new Set(), byRule = [], live = 0, scope = 'all', editing = -1, note = null;   // note: {text, bad, action, label}
-  let moves = 0, view = null, onRides = false;   // view: the challenge whose progress is open {id}; moves: counts menu taps, so an answer that arrives after one opens nothing
+  let moves = 0, view = null, onRides = false, onZones = false;   // view: the challenge whose progress is open {id}; moves: counts menu taps, so an answer that arrives after one opens nothing
 
   // ---------- the draft: { id, base, name, rules, adds: Set, removes: Set, dirty } ----------
   const definition = () => ({ v: 1, rules: draft.rules, adds: [...draft.adds], removes: [...draft.removes] });
@@ -108,19 +108,20 @@ export function makeDesigner(page) {
   function draw() {
     const el = $('designer');
     el.hidden = !open;
-    const at = !open ? 'classes' : onRides ? 'rides' : 'challenges';
+    const at = !open ? 'classes' : onZones ? 'zones' : onRides ? 'rides' : 'challenges';
     for (const b of document.querySelectorAll('#menuPages [data-go]')) b.dataset.go === at ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
     document.body.classList.toggle('designing', !!(open && draft));
     document.body.classList.toggle('tracking', !!(open && !draft));   // all but the designer have the page to themselves
     $('dMini').hidden = !(open && draft);
     if (!open) return;
-    $('dList').hidden = !!(draft || view || onRides); $('dEdit').hidden = !draft; $('dView').hidden = !view; $('ridesView').hidden = !onRides;
+    $('dList').hidden = !!(draft || view || onRides || onZones); $('zoneView').hidden = !onZones; $('dEdit').hidden = !draft; $('dView').hidden = !view; $('ridesView').hidden = !onRides;
     $('dNew').hidden = !page.mayDesign();
     $('dNote').hidden = !note;
     if (note) {
       $('dNote').className = 'dnote' + (note.bad ? ' bad' : '');
       $('dNote').innerHTML = esc(note.text) + (note.action ? ` <button type="button" class="linkbtn" data-d="${note.action}">${esc(note.label)}</button>` : '');
     }
+    if (onZones) return page.review.draw();
     if (onRides) return page.rides.draw();
     if (view) {
       $('vEdit').hidden = !page.mayDesign();
@@ -155,18 +156,19 @@ export function makeDesigner(page) {
   // ---------- events ----------
   function toList() {
     moves++;
-    open = true; view = null; onRides = false; note = null;
+    open = true; view = null; onRides = onZones = false; note = null;
     if (!draft && page.mayDesign()) restore();   // an unsaved draft My rides or a sync was opened over
     page.render(); scrollTo(0, 0);
     if (!draft && !list) loadList();
   }
-  function toRides() {
+  function toOther(zones) {
     moves++;
     if (draft) { store(); draft = null; editing = -1; scope = 'all'; page.setFilters(null); }   // kept in the browser: Challenges brings it back
-    open = true; view = null; onRides = true; note = null; page.render(); scrollTo(0, 0); page.rides.open();
+    open = true; view = null; onRides = !zones; onZones = zones; note = null; page.render(); scrollTo(0, 0); (zones ? page.review : page.rides).open();
   }
+  const toRides = () => toOther(false), toZones = () => toOther(true);
   /** Just the class list. A challenge being built stays as it was, for when Challenges is opened again. */
-  function toClasses() { moves++; open = false; view = null; onRides = false; note = null; page.render(); scrollTo(0, 0); }
+  function toClasses() { moves++; open = false; view = null; onRides = onZones = false; note = null; page.render(); scrollTo(0, 0); }
   $('vBack').onclick = $('rBack').onclick = toList;
   $('dRides').onclick = $('vSync').onclick = $('vSyncBtn').onclick = toRides;
   $('vEdit').onclick = () => openOne(view.id);
@@ -216,7 +218,7 @@ export function makeDesigner(page) {
   return {
     draw,
     start() { if (page.mayDesign()) restore(); },
-    toRides, toList, toClasses,
+    toRides, toList, toClasses, toZones,
     forget() { try { localStorage.removeItem(DRAFT_KEY); } catch (e) {} },
     /** While a challenge is open: which classes the list may show (null = all), and each row's button. */
     mask() {

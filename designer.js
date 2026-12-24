@@ -5,7 +5,7 @@
 // same code the weekly refresh uses (challenge-rules.js); a save sends the definition and the classes it gives.
 // Every tester gets (21f) the list, a challenge's progress with their rides, and My rides (rides.js);
 // only designers get New challenge and Edit.
-import { resolve, ruleTest, checkDefinition, MAX_CLASSES } from './challenge-rules.js?v=2026-12-24.7';
+import { resolve, ruleTest, checkDefinition, MAX_CLASSES } from './challenge-rules.js?v=2026-12-24.8';
 
 const DRAFT_KEY = 'cyclingLibraryDraft';
 const $ = id => document.getElementById(id);

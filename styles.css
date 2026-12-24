@@ -475,3 +475,4 @@ a.mark { background: var(--accent-soft); border-color: var(--accent); color: var
 .rtime { display: flex; justify-content: space-between; margin: 0; }
 .ride details summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+.rsteps { margin: 6px 0 10px; padding-left: 1.4em; display: grid; gap: 8px; }

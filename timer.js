@@ -2,12 +2,13 @@
 // opens in the middle of a class without the class library's download. #at=<seconds> starts it that far into the class, as
 // sourdoughrides.com's timer does; the Library Timer bookmark (tools/timer-sync.js) opens it that way.
 // Times count from the start of pedalling: 0 is when the class countdown ends.
-import * as auth from './auth.js?v=2026-12-24.7';
-import { IPHONE } from './tour.js?v=2026-12-24.7';
-import { TIMER_SYNC } from './timer-bookmark.js?v=2026-12-24.7';
-import { COLORS, fromSeg, fullGraph, phoneGraph } from './zone-graph.js?v=2026-12-24.7';
+import * as auth from './auth.js?v=2026-12-24.8';
+import { IPHONE } from './tour.js?v=2026-12-24.8';
+import { TIMER_SYNC } from './timer-bookmark.js?v=2026-12-24.8';
+import { COLORS, fromSeg, fullGraph, phoneGraph } from './zone-graph.js?v=2026-12-24.8';
 
 // The Library Timer Shortcut's iCloud link (tools/timer-sync-shortcut.txt is its code). Each re-share makes a new one. Empty = not offered.
+const ANDROID = !IPHONE && /Android/i.test(navigator.userAgent);
 const SHORTCUT = 'https://www.icloud.com/shortcuts/03bb048d250246819d3088ef7eae0068';
 const KEY = 'cyclingLibraryTimer', CLOSE = 240, BEFORE = 60;   // the close-up: four minutes, one of them behind
 const $ = id => document.getElementById(id);
@@ -125,11 +126,11 @@ addEventListener('resize', () => { if (innerWidth !== w) { w = innerWidth; draw(
 
 $('rBookmark').href = TIMER_SYNC;
 $('rBookmark').onclick = e => { e.preventDefault(); $('rCopied').textContent = 'Drag it to your bookmarks bar, then tap it on Peloton during a class.'; };
-$('rCopy').onclick = async () => {
-  try { await navigator.clipboard.writeText(TIMER_SYNC); $('rCopied').textContent = 'Copied. Paste it as a bookmark’s address, named Library Timer.'; }
-  catch (e) { $('rCopied').textContent = 'Couldn’t copy. Drag the button to your bookmarks bar instead.'; }
+$('rCopy').onclick = $('rCopyDroid').onclick = async () => {
+  try { await navigator.clipboard.writeText(TIMER_SYNC); $('rCopyDroid').textContent = 'Copied ✓'; $('rCopied').textContent = ANDROID ? 'Copied. Now steps 2 to 4.' : 'Copied. Paste it as a bookmark’s address, named Library Timer.'; }
+  catch (e) { $('rCopied').textContent = ANDROID ? 'Couldn’t copy. Open this page in Chrome itself, not inside another app, and try again.' : 'Couldn’t copy. Drag the button to your bookmarks bar instead.'; }
 };
-$('rMark').hidden = IPHONE; $('rPhone').hidden = !IPHONE || !SHORTCUT; $('rNoShortcut').hidden = !IPHONE || !!SHORTCUT;
+$('rDroid').hidden = !ANDROID; $('rMark').hidden = IPHONE || ANDROID; $('rPhone').hidden = !IPHONE || !SHORTCUT; $('rNoShortcut').hidden = !IPHONE || !!SHORTCUT;
 if (SHORTCUT) $('rShortcut').href = SHORTCUT;
 
 if (id) { restore(); takeAt(); open(); }

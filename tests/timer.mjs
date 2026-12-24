@@ -162,6 +162,21 @@ try {
     ok(!p.st.errors.length, 'no page errors' + p.st.errors.join('; '));
     await p.ctx.close();
   }
+  console.log('Pixel 5');
+  {
+    const p = await open(devices['Pixel 5']); await p.st.signIn();
+    await p.ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await p.page.goto(LIVE + 'timer.html'); await p.page.waitForSelector('#rSync[open]');
+    ok(await p.page.isVisible('#rDroid') && await p.page.isHidden('#rMark') && await p.page.isHidden('#rPhone') && await p.page.isHidden('#rNoShortcut'), 'Android gets its own steps, no dragging');
+    await p.page.click('#rCopyDroid'); await p.page.waitForFunction(() => /^Copied/.test(document.getElementById('rCopied').textContent));
+    ok(await p.page.evaluate(() => navigator.clipboard.readText()) === code && await p.page.textContent('#rCopyDroid') === 'Copied ✓', 'it copies the whole bookmark and the button says so');
+    ok(await p.page.evaluate(() => document.documentElement.scrollWidth <= screen.width), 'no sideways scrolling');
+    await p.page.screenshot({ path: join(shots, 'timer-Pixel-5.png'), fullPage: true });
+    await p.page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('no')); });
+    await p.page.click('#rCopyDroid'); await p.page.waitForFunction(() => /in Chrome itself/.test(document.getElementById('rCopied').textContent)); ok(true, 'a failed copy says what to do');
+    ok(!p.st.errors.length, 'no page errors' + p.st.errors.join('; '));
+    await p.ctx.close();
+  }
 } finally { await browser.close(); }
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

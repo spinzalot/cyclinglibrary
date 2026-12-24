@@ -32,7 +32,8 @@ ok(over([...run, [200, 1, 20, 80], [60, 3, 30, 80]]).some(t => t.includes('2:20 
 ok(over([[70, 5, 50, 80], [5, 2, 20, 80], [70, 5, 50, 80]]).every(t => !t.includes('one run')), 'any zone 2 ends the run');
 const easy = [[100, 5, 50, 80], [100, 3, 46, 80], [100, 5, 50, 80]], short = [[100, 5, 50, 80], [60, 3, 46, 80], [100, 5, 50, 80]];
 ok(over(easy, 'Climb').every(t => !t.includes('one run')) && over(short, 'Climb').some(t => t.includes('one run')) && over(easy).some(t => t.includes('one run')), 'a zone 3 ends it when as long as the run, in climb-like classes only');
-const tab = Array.from({ length: 26 }, (_, i) => i % 2 ? [10, 1, 20, 80] : [20, 6, 50, 90]);
-ok(over(tab).some(t => t.startsWith('never: 4:20 at zone 5 and up without')), '13 rounds of 20/10: 4:20 without a recovery', over(tab));
+const tab = Array.from({ length: 20 }, (_, i) => i % 2 ? [10, 1, 20, 80] : [20, 6, 50, 90]);
+ok(over(tab).some(t => t.startsWith('never: 3:20 at zone 5 and up without')) && over(tab.slice(0, 16)).every(t => !t.includes('without')), 'ten rounds of 20/10 are 3:20 without a recovery; eight are fine', over(tab));
+ok(over([...tab.slice(0, 15), [25, 1, 20, 80], ...tab.slice(0, 15)]).every(t => !t.includes('without')) && over([...tab.slice(0, 15), [24, 1, 20, 80], ...tab.slice(0, 15)]).some(t => t.includes('5:20')), '25 s is a recovery, 24 s is not');
 ok(over([[60, 5, 50, 80], [61, 1, 20, 80], [60, 5, 50, 80]]).length === 0 && over([[180, 4, 45, 80], [60, 1, 20, 80], [60, 5, 50, 80]]).some(t => t.includes('0:30 short of recovery')), 'recovery by set: 1:1 at zone 5, 2:1 at zone 4');
 console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);

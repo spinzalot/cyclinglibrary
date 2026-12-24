@@ -95,13 +95,13 @@ export function limits(segs, main, title) {
   stretch(7, 30, 'at zone 7 (up to 0:30)', true);
   stretch(6, 60, 'at zone 6 and up (rarely over 1:00)', false);
   stretch(4, 480, 'at zone 4 and up (rarely over 8:00)', false);
-  // Zone 5 and up, added until 30 s at zone 1 or 2; and inside one run at zone 4 and up, which any zone 1 or 2 ends. A zone 3 recovery ends both.
+  // Zone 5 and up, added until 25 s at zone 1 or 2 (Peloton's "30 s" is often 28 or 29); and inside one run at zone 4 and up, which any zone 1 or 2 ends. A zone 3 recovery ends both.
   let a = 0, a0 = 0, r = 0, h = 0, h0 = 0;
-  const endA = () => { if (a > 242) add(a0, `${say(a)} at zone 5 and up without 0:30 of recovery (up to 4:00)`, true); else if (a > 182) add(a0, `${say(a)} at zone 5 and up without 0:30 of recovery (rarely over 3:00)`, false); a = 0; };
+  const endA = () => { if (a > 182) add(a0, `${say(a)} at zone 5 and up without 0:25 of recovery (up to 3:00)`, true); a = 0; };
   const endH = () => { if (h > 122) add(h0, `${say(h)} at zone 5 and up in one run at zone 4 and up (up to 2:00)`, true); h = 0; };
   for (let i = 0; i <= n; i++) {
     const v = i < n ? z[i] : 0;
-    if (i === n || easy.has(i)) { endA(); endH(); r = 0; } else if (v < 3) { endH(); if (++r >= 30) endA(); } else { r = 0; if (v >= 5) { if (!a++) a0 = i; if (!h++) h0 = i; } }
+    if (i === n || easy.has(i)) { endA(); endH(); r = 0; } else if (v < 3) { endH(); if (++r >= 25) endA(); } else { r = 0; if (v >= 5) { if (!a++) a0 = i; if (!h++) h0 = i; } }
   }
   // Recovery by set (a rest of 1:00 ends one): zone 5 and up 1:1, zone 4 2:1, zone 3 4:1. The last set runs into the cool-down.
   let s = null, rest = 0;

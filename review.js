@@ -2,7 +2,7 @@
 // zones over Peloton's resistance and cadence targets, to accept, edit and approve. designer.js shows and hides it.
 // A profile's seg is [start, end, zone, ...] in seconds of the video, end inclusive; here segments are {a, b, z} with b
 // exclusive, and times are shown from the pedalling start, as on the bike.
-import { tss, compare, cues, limits } from './checks.js?v=2026-12-24.2';
+import { tss, compare, cues, limits } from './checks.js?v=2026-12-24.3';
 
 const $ = id => document.getElementById(id);
 const ZONES = [1, 2, 3, 3.5, 4, 5, 6, 7], STEP = 5, SHOWN = 60;

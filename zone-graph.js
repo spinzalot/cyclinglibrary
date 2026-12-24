@@ -20,6 +20,24 @@ export function fromSeg(seg, ped) {
   return out;
 }
 
+/**
+ * The lists' small graph, 200 x 50 stretched to its box, in the look of sourdoughrides.com's small ones: a line in the zones' colors, a dashed line at the top of
+ * every zone used, the hardest one's number. packed: "seconds zone seconds zone ..." from the start of pedalling (rpz-worker scripts/lib/zone-graphs.mjs).
+ */
+export function miniGraph(packed) {
+  const v = packed.split(' ').map(Number), n = v.length / 2, used = new Set(), Y = z => n1(50 - (z - .5) * 50 / 7);
+  let total = 0, t = 0, g = '';
+  for (let i = 0; i < v.length; i += 2) { total += v[i]; used.add(base(v[i + 1])); }
+  for (const z of used) g += `<path d="M0 ${n1(50 - z * 50 / 7)}H200" stroke="#000" stroke-opacity=".5" stroke-width=".5" stroke-dasharray="3 2"/>`;
+  for (let i = 0; i < v.length; i += 2) {
+    const x = n1(t / total * 200);
+    t += v[i];
+    g += `<path d="M${x} ${Y(v[i + 1])}H${n1(t / total * 200)}${i + 2 < v.length ? 'V' + Y(v[i + 3]) : ''}" stroke="${COLORS[base(v[i + 1])]}"/>`;
+  }
+  const top = Math.max(...used), y = 50 - top * 50 / 7;   // under its line when there's no room above, as his
+  return `<svg viewBox="0 0 200 50" preserveAspectRatio="none" fill="none" stroke-width="${n > 34 ? 1.6 : 2.2}" stroke-linecap="round" aria-hidden="true">${g.replace(/\/>/g, ' vector-effect="non-scaling-stroke"/>')}</svg><b aria-hidden="true" style="top:${n1(y < 10 ? y + 1 : y - 11)}px">${top}</b>`;
+}
+
 /** The dark line through the class. Spin-ups run along the top of zone 1. */
 const level = s => s.spin ? 1 : s.z - .5;
 function line(segs, X, Y) {

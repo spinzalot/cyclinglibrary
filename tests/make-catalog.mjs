@@ -36,10 +36,10 @@ export function makeCatalog({ classes = 20000, seed = 3 } = {}) {
     const diff = rnd() < 0.05 ? null : Math.round((3 + rnd() * 6.5) * 100) / 100;
     rows.push([n.toString(16).padStart(8, '0') + hex().slice(8), title,   // the generator repeats, so the number keeps ids unique
       Math.floor(rnd() * instructors.length), aired, min * 60, tys, rpz, lang, diff, 60, rnd() < 0.7 ? 1 : 0,
-      n < 40 ? 1 : 0, n % 97 === 50 ? 1 : 0, 0]);
+      n < 40 ? 1 : 0, n % 97 === 50 ? 1 : 0, rpz && n % 50 !== 7 ? 3 : 0, rpz && n % 50 > 7 ? 20 + n % 60 : null]);
   }
   rows.sort((a, b) => b[3] - a[3]);
-  return { v: 1, count: rows.length, fields: ['id', 'title', 'instructor', 'aired', 'durS', 'types', 'rpzType', 'lang', 'difficulty', 'pedStart', 'hasTargets', 'addedOn', 'purged', 'hasZones'],
+  return { v: 1, count: rows.length, fields: ['id', 'title', 'instructor', 'aired', 'durS', 'types', 'rpzType', 'lang', 'difficulty', 'pedStart', 'hasTargets', 'addedOn', 'purged', 'hasZones', 'tss'],
     instructors, types, langs, added, rows };
 }
 

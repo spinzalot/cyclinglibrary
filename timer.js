@@ -2,10 +2,10 @@
 // opens in the middle of a class without the class library's download. #at=<seconds> starts it that far into the class, as
 // sourdoughrides.com's timer does; the Library Timer bookmark (tools/timer-sync.js) opens it that way.
 // Times count from the start of pedalling: 0 is when the class countdown ends.
-import * as auth from './auth.js?v=2026-12-24.5';
-import { IPHONE } from './tour.js?v=2026-12-24.5';
-import { TIMER_SYNC } from './timer-bookmark.js?v=2026-12-24.5';
-import { COLORS, fromSeg, fullGraph, phoneGraph } from './zone-graph.js?v=2026-12-24.5';
+import * as auth from './auth.js?v=2026-12-24.6';
+import { IPHONE } from './tour.js?v=2026-12-24.6';
+import { TIMER_SYNC } from './timer-bookmark.js?v=2026-12-24.6';
+import { COLORS, fromSeg, fullGraph, phoneGraph } from './zone-graph.js?v=2026-12-24.6';
 
 // The Library Timer Shortcut's iCloud link (tools/timer-sync-shortcut.txt is its code). Each re-share makes a new one. Empty = not offered.
 const SHORTCUT = '';

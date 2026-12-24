@@ -60,7 +60,7 @@ export function gridOf(items, view, values) {
   return { rows, cols, tiles };
 }
 
-/** page: { esc, link(id): the class on Peloton, mark(id, on): a promise, signedOut() } */
+/** page: { esc, zones: { on(), set(on), html(i): a class's small graph or '', later(): fetch the ones from elsewhere }, link(id): the class on Peloton, mark(id, on): a promise, signedOut() } */
 export function makeProgress(page) {
   const { esc } = page;
   let items = [], id = '', sides = null, view = '', short = null, types = null, picked = {}, recent = false, limit = STEP, note = null;   // picked: {min?, type?, ins?}; empty = every class; recent: the 📈 list
@@ -117,9 +117,10 @@ export function makeProgress(page) {
       b.title = b.disabled ? 'Tick Show done to sort by when you rode' : '';
     }
     $('vList').innerHTML = list.slice(0, limit).map(c => `<li${isDone(c) ? ' class="done"' : ''}><div class="title">${c.rode ? '<span class="mk ok" title="From your synced rides">✓</span>' : `<button type="button" class="mk" data-id="${c.id}" aria-pressed="${!!c.marked}" aria-label="${c.marked ? 'Marked done by hand: tap to undo' : 'Mark done'}: ${esc(c.title)}, ${esc(c.ins)}, ${day(c.aired)}"><i>${c.marked ? '✓' : ''}</i></button>`}<span>${esc(c.title)}</span></div>
-      <p class="muted">${esc(c.ins)} · ${c.min} min · ${esc(spoken('type', c.type))} · Aired ${day(c.aired)}${c.gone ? ' · removed by Peloton' : ''}${c.rode ? ` · Ridden ${day(c.rode[1])}${day(c.rode[0]) !== day(c.rode[1]) ? `, first ${day(c.rode[0])}` : ''}` : c.marked ? ' · marked done by you' : ''}</p>
-      <a class="btn" href="${page.link(c.id)}" target="_blank" rel="noopener" aria-label="${esc(c.title)} on Peloton">Peloton</a>${c.timer ? ` <a class="btn" href="${esc(c.timer)}" target="_blank" rel="noopener" aria-label="Timer for ${esc(c.title)}">Timer</a>` : ''}</li>`).join('') ||
+      <p class="muted">${esc(c.ins)} · ${c.min} min · ${esc(spoken('type', c.type))} · Aired ${day(c.aired)}${c.tss >= 0 ? ` · TSS\u00a0${c.tss}` : ''}${c.gone ? ' · removed by Peloton' : ''}${c.rode ? ` · Ridden ${day(c.rode[1])}${day(c.rode[0]) !== day(c.rode[1]) ? `, first ${day(c.rode[0])}` : ''}` : c.marked ? ' · marked done by you' : ''}</p>
+      ${page.zones.html(c.i)}<a class="btn" href="${page.link(c.id)}" target="_blank" rel="noopener" aria-label="${esc(c.title)} on Peloton">Peloton</a>${c.timer ? ` <a class="btn" href="${esc(c.timer)}" target="_blank" rel="noopener" aria-label="Timer for ${esc(c.title)}">Timer</a>` : ''}</li>`).join('') ||
       '<li class="muted">All done here! 🎉</li>';
+    $('vZones').checked = page.zones.on(); page.zones.later();
     $('vMore').hidden = list.length <= limit;
     $('vMore').textContent = `Show more (${fmt(list.length - limit)} more)`;
   }
@@ -177,6 +178,7 @@ export function makeProgress(page) {
     pick({});
     $('vViews').querySelector(`[data-view="${v}"]`).focus({ preventScroll: true });
   });
+  $('vZones').addEventListener('change', () => page.zones.set($('vZones').checked));
   $('vShowDone').addEventListener('change', () => { prefs.showDone = $('vShowDone').checked; keep(); limit = STEP; drawList(); });
   $('vSort').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -186,6 +188,7 @@ export function makeProgress(page) {
   $('vMore').onclick = () => { limit += STEP; drawList(); };
 
   return {
+    redraw() { drawList(); },
     /** Draws a challenge; a different one (or none before) starts with every class picked. */
     show(challenge, name, list) {
       items = list; id = challenge; sides = sidesOf(items); short = shortNames(sides.values.ins); types = shortTypes(sides.values.type);

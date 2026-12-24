@@ -5,7 +5,7 @@
 // same code the weekly refresh uses (challenge-rules.js); a save sends the definition and the classes it gives.
 // Every tester gets (21f) the list, a challenge's progress with their rides, and My rides (rides.js);
 // only designers get New challenge and Edit.
-import { resolve, ruleTest, checkDefinition, MAX_CLASSES } from './challenge-rules.js?v=2026-12-24.5';
+import { resolve, ruleTest, checkDefinition, MAX_CLASSES } from './challenge-rules.js?v=2026-12-24.6';
 
 const DRAFT_KEY = 'cyclingLibraryDraft';
 const $ = id => document.getElementById(id);
@@ -219,6 +219,9 @@ export function makeDesigner(page) {
     draw,
     start() { if (page.mayDesign()) restore(); },
     toRides, toList, toClasses, toZones,
+    /** A challenge being built is open over the class list. */
+    building: () => !!(open && draft),
+    redrawList() { if (view) page.progress.redraw(); },
     forget() { try { localStorage.removeItem(DRAFT_KEY); } catch (e) {} },
     /** While a challenge is open: which classes the list may show (null = all), and each row's button. */
     mask() {

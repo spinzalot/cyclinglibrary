@@ -1,31 +1,31 @@
 // The Cycling Library browser (rpz-worker docs/library/LIBRARY.md, FEATURES 21b). Signs in, gets the catalog
 // (auth.js keeps it in Cache Storage under its ETag), unpacks it into one array per field, then filters, counts and
 // draws in the browser: nothing is sent to the Worker while browsing.
-import * as auth from './auth.js?v=2026-12-24.5';
-import { makeDesigner } from './designer.js?v=2026-12-24.5';
-import { makeProgress } from './progress.js?v=2026-12-24.5';
-import { makeReview } from './review.js?v=2026-12-24.5';
-import { makeRides, takeSync } from './rides.js?v=2026-12-24.5';
+import * as auth from './auth.js?v=2026-12-24.6';
+import { makeDesigner } from './designer.js?v=2026-12-24.6';
+import { makeProgress } from './progress.js?v=2026-12-24.6';
+import { makeReview } from './review.js?v=2026-12-24.6';
+import { makeRides, takeSync } from './rides.js?v=2026-12-24.6';
+import { miniGraph } from './zone-graph.js?v=2026-12-24.6';
 
 takeSync();   // a Library Sync hand-off in the address, before anything else reads it
 
-export const PAGE_VERSION = '2026-12-24.5';   // change with every ?v= (index.html, the imports here, in designer.js and in rides.js)
+export const PAGE_VERSION = '2026-12-24.6';   // change with every ?v= (index.html, the imports here, in designer.js and in rides.js)
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = n => n.toLocaleString('en-US');
 const PHONE = matchMedia('(max-width: 820px)');
 const PELOTON = id => 'https://members.onepeloton.com/classes/cycling?modal=classDetailsModal&classId=' + encodeURIComponent(id);
 /** The class's timer: ours when it has PZified zones, sourdoughrides.com's when Peloton gives its zones (Power Zone, Christian Vande
- *  Velde); '' when it has none. */
-const timerOf = i => D.zoned[i] ? 'timer.html?class=' + D.id[i]
-  : D.rpzList[D.rpz[i]] || D.insNames[D.ins[i]].includes('Christian Vande Velde') ? `https://sourdoughrides.com/ride/${encodeURIComponent(D.id[i])}/timer` : '';
+ *  Velde) and his site has the class; '' when it has none. */
+const timerOf = i => D.zoned[i] === 1 || D.zoned[i] === 2 ? 'timer.html?class=' + D.id[i] : D.zoned[i] === 3 ? `https://sourdoughrides.com/ride/${encodeURIComponent(D.id[i])}/timer` : '';
 // Search folds case and accents, so "fur" finds "für".
 const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 // ---------------- the catalog, unpacked ----------------
 // D.n classes, newest first (the loader's order). Columns: id, title, key (folded title), ins (index into D.ins),
 // aired (epoch s), min (rounded minutes), types (array of indexes into D.types), rpz (index into D.rpz), lang,
-// diff (NaN when unknown), purged. Lengths are indexes into D.lens.
+// diff (NaN when unknown), purged, zoned (1 = our draft zones, 2 = ours, approved, 3 = on sourdoughrides.com), tss (-1 = none). Lengths are indexes into D.lens.
 let D = null;
 const RPZ_ORDER = ['PZ', 'PZE', 'PZMax', 'PZR', 'FTP'];
 const RPZ_NAME = { PZ: 'Power Zone', PZE: 'PZ Endurance', PZMax: 'PZ Max', PZR: 'PZ Recovery', FTP: 'FTP test', '': 'Not PZ' };
@@ -35,12 +35,12 @@ export function unpack(c) {
   if (!c || c.v !== 1 || !Array.isArray(c.rows) || !Array.isArray(c.fields)) throw new Error('The class data came back in an unexpected shape.');
   const at = k => { const i = c.fields.indexOf(k); if (i < 0) throw new Error(`The class data has no "${k}" field.`); return i; };
   const fId = at('id'), fTitle = at('title'), fIns = at('instructor'), fAired = at('aired'), fDur = at('durS'), fTypes = at('types'),
-    fRpz = at('rpzType'), fLang = at('lang'), fDiff = at('difficulty'), fPurged = at('purged'), fZones = c.fields.indexOf('hasZones');   // -1: a catalog from before the timer
+    fRpz = at('rpzType'), fLang = at('lang'), fDiff = at('difficulty'), fPurged = at('purged'), fZones = c.fields.indexOf('hasZones'), fTss = c.fields.indexOf('tss');   // -1: an older catalog
   const n = c.rows.length;
   const d = {
     n, id: new Array(n), title: new Array(n), key: new Array(n), ins: new Uint16Array(n), aired: new Float64Array(n),
     min: new Uint16Array(n), len: new Uint8Array(n), types: new Array(n), rpz: new Uint8Array(n), lang: new Uint8Array(n),
-    diff: new Float32Array(n), purged: new Uint8Array(n), zoned: new Uint8Array(n),
+    diff: new Float32Array(n), purged: new Uint8Array(n), zoned: new Uint8Array(n), tss: new Int16Array(n),
     insNames: c.instructors.map(String), typeNames: c.types.map(String), langs: c.langs.map(String), rpzList: null, lens: null,
   };
   const rpzSeen = new Set(), minSeen = new Set();
@@ -57,7 +57,7 @@ export function unpack(c) {
     d.min[i] = Math.round((r[fDur] || 0) / 60); d.len[i] = lenAt.get(d.min[i]);
     d.types[i] = Array.isArray(r[fTypes]) ? r[fTypes] : [];
     d.rpz[i] = rpzAt.get(r[fRpz] || ''); d.lang[i] = r[fLang];
-    d.diff[i] = r[fDiff] == null ? NaN : r[fDiff]; d.purged[i] = r[fPurged] ? 1 : 0; d.zoned[i] = fZones >= 0 && r[fZones] ? 1 : 0;
+    d.diff[i] = r[fDiff] == null ? NaN : r[fDiff]; d.purged[i] = r[fPurged] ? 1 : 0; d.zoned[i] = fZones >= 0 ? r[fZones] : 0; d.tss[i] = fTss >= 0 ? r[fTss] ?? -1 : -1;
   }
   d.newest = newest;
   // Year aired (local time), as an index from the first year: the year chart's buckets.
@@ -72,6 +72,7 @@ export function unpack(c) {
   for (let i = 0; i < n; i++) { insAll[d.ins[i]]++; for (const t of d.types[i]) typeAll[t]++; }
   d.insOrder = [...d.insNames.keys()].sort((a, b) => insAll[b] - insAll[a] || a - b);
   d.typeOrder = [...d.typeNames.keys()].sort((a, b) => typeAll[b] - typeAll[a] || a - b);
+  d.withTss = d.tss.reduce((a, t) => a + (t >= 0), 0);
   d.removed = d.purged.reduce((a, b) => a + b, 0);
   return d;
 }
@@ -79,7 +80,7 @@ export function unpack(c) {
 // ---------------- filters (kept in the URL after #, so a view can be bookmarked or shared) ----------------
 // Within one filter, any chosen value matches (Denis OR Matt); across filters, all must match (Denis AND 45 min).
 // Values are kept by name, not index, so a link still works after a refresh adds an instructor.
-const F = { ins: new Set(), type: new Set(), rpz: new Set(), len: new Set(), lang: new Set(), minLen: '', maxLen: '', from: '', to: '', q: '', removed: false, sort: 'new' };
+const F = { ins: new Set(), type: new Set(), rpz: new Set(), len: new Set(), lang: new Set(), minLen: '', maxLen: '', tss: false, minTss: '', maxTss: '', from: '', to: '', q: '', removed: false, sort: 'new' };   // tss: only classes with one
 const FACETS = ['ins', 'type', 'rpz', 'len', 'lang'];
 const SORTS = ['new', 'old', 'long', 'short', 'hard', 'easy', 'ins', 'title'];
 
@@ -89,7 +90,8 @@ function readHash() {
   for (const f of FACETS) F[f] = new Set((p.get(f) || '').split('|').filter(Boolean));
   F.from = /^\d{4}-\d\d-\d\d$/.test(p.get('from') || '') ? p.get('from') : '';
   F.to = /^\d{4}-\d\d-\d\d$/.test(p.get('to') || '') ? p.get('to') : '';
-  for (const k of ['minLen', 'maxLen']) F[k] = minutesIn(p.get(k));
+  for (const k of ['minLen', 'maxLen', 'minTss', 'maxTss']) F[k] = minutesIn(p.get(k));
+  F.tss = p.get('tss') === '1';
   F.q = (p.get('q') || '').slice(0, 100);
   F.removed = p.get('removed') === '1';
   F.sort = SORTS.includes(p.get('sort')) ? p.get('sort') : 'new';
@@ -97,7 +99,8 @@ function readHash() {
 function writeHash() {
   const p = new URLSearchParams();
   for (const f of FACETS) if (F[f].size) p.set(f, [...F[f]].join('|'));
-  for (const k of ['minLen', 'maxLen']) if (F[k]) p.set(k, F[k]);
+  for (const k of ['minLen', 'maxLen', 'minTss', 'maxTss']) if (F[k]) p.set(k, F[k]);
+  if (F.tss) p.set('tss', '1');
   if (F.from) p.set('from', F.from);
   if (F.to) p.set('to', F.to);
   if (F.q.trim()) p.set('q', F.q.trim());
@@ -134,6 +137,7 @@ export function run() {
   const yearOf = D.year, years = new Uint32Array(D.yearCount);
   const { ins, types, rpz, len, lang, aired, purged, key, min } = D;
   const lo = F.minLen || 0, hi = F.maxLen || Infinity, only = designer.mask();
+  const tss = D.tss, tssOn = !designer.building(), loT = tssOn && F.minTss || 0, hiT = tssOn && F.maxTss || Infinity, must = tssOn && F.tss;   // a challenge's rules know no TSS
   const add = (which, i) => {
     if (which === 0) counts.ins[ins[i]]++;
     else if (which === 1) { for (const t of types[i]) counts.type[t]++; }
@@ -143,6 +147,7 @@ export function run() {
   };
   rows: for (let i = 0; i < n; i++) {
     if (min[i] < lo || min[i] > hi || (only && !only[i])) continue;
+    if (tss[i] < 0 ? must : tss[i] < loT || tss[i] > hiT) continue;
     for (const w of words) if (!key[i].includes(w)) continue rows;
     const dated = aired[i] >= from && aired[i] < to;
     if (purged[i] && !F.removed) { if (dated) removedHere++; continue; }
@@ -198,10 +203,10 @@ const rides = makeRides({
   classes: () => Array.from({ length: D.n }, (_, i) => ({ id: D.id[i], title: D.title[i], ins: D.insNames[D.ins[i]], aired: D.aired[i], min: D.min[i] })),
 });
 const designer = makeDesigner({
-  mayDesign: () => mayDesign, rides, progress: makeProgress({ esc, link: PELOTON, mark: (id, on) => auth.api(session, on ? 'PUT' : 'DELETE', '/marks/' + id),
+  mayDesign: () => mayDesign, rides, progress: makeProgress({ esc, zones: { on: () => zonesOn, set: showZones, html: graphHtml, later: loadHis }, link: PELOTON, mark: (id, on) => auth.api(session, on ? 'PUT' : 'DELETE', '/marks/' + id),
     signedOut: () => showSignin('Your sign-in expired. Please sign in again; the last mark wasn’t saved.') }),
   // One type per class, so the grid adds up: RPZ's, else Peloton's first ("Music (Cycling)" → "Music").
-  item: i => ({ id: D.id[i], title: D.title[i], ins: D.insNames[D.ins[i]], aired: D.aired[i], min: D.min[i], gone: !!D.purged[i], timer: timerOf(i),
+  item: i => ({ id: D.id[i], title: D.title[i], ins: D.insNames[D.ins[i]], aired: D.aired[i], min: D.min[i], gone: !!D.purged[i], i, timer: timerOf(i), tss: D.tss[i],
     type: D.rpzList[D.rpz[i]] || (D.typeNames[D.types[i][0]] || 'Other').replace(/ \(Cycling\)$/, '') }),
   esc, api: (method, path, body) => auth.api(session, method, path, body), progressOf: id => auth.challengeProgress(session, id), tag: () => catalogTag,
   signedOut: () => showSignin('Your sign-in expired. Please sign in again; your changes are kept.'),
@@ -254,6 +259,8 @@ function renderFilters() {
   $('fLang').innerHTML = facetHtml('lang', i => LANG_NAME(D.langs[i]), [...D.langs.keys()]);
   for (const k of ['minLen', 'maxLen']) if (document.activeElement !== $(k)) $(k).value = F[k];
   $('from').value = F.from; $('to').value = F.to;
+  for (const k of ['minTss', 'maxTss']) if (document.activeElement !== $(k)) $(k).value = F[k];
+  $('onlyTss').checked = F.tss; $('tssN').textContent = `(${fmt(D.withTss)})`; $('selTss').textContent = F.tss || F.minTss || F.maxTss ? '· on' : '';
   $('removed').checked = F.removed;
   $('removedN').textContent = D.removed ? `(${fmt(F.removed ? D.removed : R.removedHere)})` : '';
   $('removed').closest('label').hidden = !D.removed;
@@ -273,14 +280,17 @@ function renderFilters() {
   if (document.activeElement !== $('q')) $('q').value = F.q;
 }
 const isoDay = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const activeCount = () => FACETS.reduce((a, f) => a + F[f].size, 0) + (F.minLen || F.maxLen ? 1 : 0) + (F.from || F.to ? 1 : 0) + (F.q.trim() ? 1 : 0) + (F.removed ? 1 : 0);
+const tssUsed = () => !designer.building() && (F.tss || F.minTss || F.maxTss);
+const activeCount = () => FACETS.reduce((a, f) => a + F[f].size, 0) + (F.minLen || F.maxLen ? 1 : 0) + (tssUsed() ? 1 : 0) + (F.from || F.to ? 1 : 0) + (F.q.trim() ? 1 : 0) + (F.removed ? 1 : 0);
 
 const NAMES = { ins: v => v, type: v => v, rpz: v => RPZ_NAME[v === 'none' ? '' : v] || v, len: v => v + ' min', lang: v => LANG_NAME(v === 'unknown' ? '' : v) };
 const lengthRange = r => r.minLen && r.maxLen ? `${r.minLen}–${r.maxLen} min` : r.minLen ? `${r.minLen} min or longer` : `${r.maxLen} min or shorter`;
+const tssWords = () => { const r = F.minTss && F.maxTss ? `TSS ${F.minTss}–${F.maxTss}` : F.minTss ? `TSS ${F.minTss} or more` : F.maxTss ? `TSS ${F.maxTss} or less` : ''; return !r ? 'Has a TSS' : F.tss ? r : r + ', or none'; };
 function renderActive() {
   const chips = [], label = NAMES;
   for (const f of FACETS) for (const v of F[f]) chips.push(`<button type="button" class="chip" data-f="${f}" data-name="${esc(v)}" aria-label="Remove ${esc(label[f](v))}">${esc(label[f](v))} <span aria-hidden="true">✕</span></button>`);
   if (F.minLen || F.maxLen) chips.push(`<button type="button" class="chip" data-f="range" aria-label="Remove the length limits">${esc(lengthRange(F))} <span aria-hidden="true">✕</span></button>`);
+  if (tssUsed()) { const t = tssWords(); chips.push(`<button type="button" class="chip" data-f="tss" aria-label="Remove: ${t}">${t} <span aria-hidden="true">✕</span></button>`); }
   if (F.from || F.to) chips.push(`<button type="button" class="chip" data-f="aired" aria-label="Remove the aired dates">${esc(dateRange(F))} <span aria-hidden="true">✕</span></button>`);
   if (F.q.trim()) chips.push(`<button type="button" class="chip" data-f="q" aria-label="Remove the title search">“${esc(F.q.trim())}” <span aria-hidden="true">✕</span></button>`);
   if (F.removed) chips.push(`<button type="button" class="chip" data-f="removed" aria-label="Hide removed classes">With removed classes <span aria-hidden="true">✕</span></button>`);
@@ -332,28 +342,69 @@ function bars(items, total) {
   }).join('');
 }
 
-// ---------------- the class list: only the rows on screen are in the page (about 30 of 20,000) ----------------
-let rowH = 72, drawn = '';
+// ---------------- small zone graphs in the lists (zone-graph.js): ours from one file of every class's zones, fetched after the list shows;
+// Power Zone and Christian Vande Velde classes show sourdoughrides.com's own small graph, asked for only once the scrolling stops ----------------
+let zonesOn = true, graphs = null, asked = false;
+try { zonesOn = localStorage.getItem('cyclingLibraryZones') !== '0'; } catch (e) {}
+const isHis = i => D.zoned[i] === 3;
+const hasGraph = i => zonesOn && D.zoned[i] > 0 && D.tss[i] >= 0;   // his FTP tests have a page, no graph and no TSS
+function graphHtml(i) {
+  if (!hasGraph(i)) return '';
+  const packed = graphs?.[D.id[i].slice(0, 12)];
+  const inside = isHis(i) ? `<img alt="" data-his="https://cdn.sourdoughrides.com/${encodeURIComponent(D.id[i])}/mini_graph.svg#svgView(preserveAspectRatio(none))">` : packed ? miniGraph(packed) : '';
+  return `<a class="mini" href="${esc(timerOf(i))}" target="_blank" rel="noopener" aria-label="Zones and timer: ${esc(D.title[i])}">${inside}</a>`;
+}
+let hisWait = 0;
+const his = new Set();   // shown before: the browser has them, so no wait
+function loadHis() {
+  const load = all => document.querySelectorAll('img[data-his]').forEach(m => {
+    if (!all && !his.has(m.dataset.his)) return;
+    m.onerror = () => m.remove();   // he has none for this class
+    his.add(m.dataset.his); m.src = m.dataset.his; m.removeAttribute('data-his');
+  });
+  load(false); clearTimeout(hisWait); hisWait = setTimeout(load, 180, true);
+}
+async function loadGraphs() {
+  if (graphs || asked || !zonesOn || !D) return;
+  asked = true;
+  try { graphs = await auth.zoneGraphs(session); drawn = ''; drawRows(); designer.redrawList(); }
+  catch (e) { asked = false; }   // the list works without them; the next visit or switch asks again
+}
+function showZones(on) {
+  zonesOn = on;
+  try { localStorage.setItem('cyclingLibraryZones', on ? '1' : '0'); } catch (e) {}
+  $('showZones').checked = on;
+  renderList(true); designer.redrawList(); loadGraphs();
+}
+const tssHtml = t => t >= 0 ? `<span title="Training stress score, from the class’s zones">TSS ${t}</span>` : '';
+
+// ---------------- the class list: only the rows on screen are in the page (about 30 of 20,000). On a phone a class with a graph has a taller row,
+// so tops holds where each one starts ----------------
+let tops = new Int32Array(1), drawn = '';
 function renderList(reset) {
-  const list = $('list'), k = R.matched.length;
-  rowH = parseFloat(getComputedStyle(list).getPropertyValue('--rowh')) || 72;
-  list.style.height = k * rowH + 'px';
+  const list = $('list'), k = R.matched.length, css = getComputedStyle(list), px = name => parseFloat(css.getPropertyValue(name)) || 72;
+  const low = px('--rowh'), tall = px('--rowz'), plain = designer.building();
+  tops = new Int32Array(k + 1);
+  for (let j = 0; j < k; j++) tops[j + 1] = tops[j] + (!plain && hasGraph(R.matched[j]) ? tall : low);
+  list.style.height = tops[k] + 'px';
   $('noneMsg').hidden = k > 0;
   if (reset) drawn = '';
   drawRows();
 }
+/** The row at y pixels down the list. */
+function rowAtY(y) { let a = 0, b = tops.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (tops[m] <= y) a = m; else b = m - 1; } return a; }
 function drawRows() {
-  const list = $('list'), k = R.matched.length;
-  if (list.offsetParent === null) return;   // hidden (phone, Charts tab)
-  const top = list.getBoundingClientRect().top;
-  const first = Math.max(0, Math.floor(-top / rowH) - 8);
-  const last = Math.min(k, Math.ceil((innerHeight - top) / rowH) + 8);
+  const list = $('list');
+  if (!R || list.offsetParent === null) return;   // hidden (phone, Charts tab)
+  const k = R.matched.length, top = list.getBoundingClientRect().top;
+  const first = Math.max(0, rowAtY(-top) - 8), last = Math.min(k, rowAtY(innerHeight - top) + 9);
   const sig = first + ':' + last + ':' + k;
   if (sig === drawn) return;
   drawn = sig;
   let h = '';
-  for (let j = Math.max(0, first); j < last; j++) h += rowHtml(R.matched[j], j);
+  for (let j = first; j < last; j++) h += rowHtml(R.matched[j], j);
   list.innerHTML = h;
+  loadHis();
 }
 const dateFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 function rowHtml(i, j) {
@@ -361,12 +412,12 @@ function rowHtml(i, j) {
   const rpz = D.rpzList[D.rpz[i]];
   const lang = D.langs[D.lang[i]];
   const diff = isNaN(D.diff[i]) ? '' : `<span title="Peloton’s difficulty estimate">Difficulty ${D.diff[i].toFixed(1)}</span>`;
-  const pick = designer.pick(i, D.id[i], D.title[i]), timer = !pick && timerOf(i);
-  return `<div class="row${D.purged[i] ? ' gone' : ''}${timer ? ' timed' : ''}" role="listitem" style="top:${j * rowH}px">
+  const pick = designer.pick(i, D.id[i], D.title[i]), timer = !pick && timerOf(i), graph = pick ? '' : graphHtml(i);
+  return `<div class="row${D.purged[i] ? ' gone' : ''}${timer ? ' timed' : ''}${graph ? ' zones' : ''}" role="listitem" style="top:${tops[j]}px;height:${tops[j + 1] - tops[j]}px">
     <a class="t" href="${PELOTON(D.id[i])}" target="_blank" rel="noopener">${esc(D.title[i])}</a>
     <div class="m"><b>${esc(D.insNames[D.ins[i]])}</b><span>${dateFmt.format(new Date(D.aired[i] * 1000))}</span><span class="num">${D.min[i]} min</span>${rpz ? `<span class="pill">${esc(rpz)}</span>` : ''}${D.purged[i] ? '<span class="pill gone">Removed</span>' : ''}</div>
-    ${pick || (timer ? `<a class="btn timer" href="${esc(timer)}" target="_blank" rel="noopener" aria-label="Timer for ${esc(D.title[i])}">Timer</a>` : '')}
-    <div class="m s">${types ? `<span>${esc(types)}</span>` : ''}${lang && lang !== 'english' ? `<span>${esc(LANG_NAME(lang))}</span>` : ''}${diff}</div>
+    ${pick || (timer ? `<a class="btn timer" href="${esc(timer)}" target="_blank" rel="noopener" aria-label="Timer for ${esc(D.title[i])}">Timer</a>` : '')}${graph}
+    <div class="m s">${types ? `<span>${esc(types)}</span>` : ''}${lang && lang !== 'english' ? `<span>${esc(LANG_NAME(lang))}</span>` : ''}${diff}${tssHtml(D.tss[i])}${graph && D.zoned[i] === 1 ? '<span class="dz" title="Made by a rule, not checked by a reviewer yet">Draft zones</span>' : ''}</div>
   </div>`;
 }
 let rafPending = false;
@@ -381,7 +432,7 @@ function toggle(f, name) {
 }
 function resetFilters() {
   for (const f of FACETS) F[f].clear();
-  F.from = F.to = F.q = F.minLen = F.maxLen = ''; F.removed = false; $('q').value = ''; $('insFind').value = '';
+  F.from = F.to = F.q = F.minLen = F.maxLen = F.minTss = F.maxTss = ''; F.removed = F.tss = false; $('q').value = ''; $('insFind').value = '';
 }
 function clearAll() { resetFilters(); render(); }
 $('filters').addEventListener('click', e => {
@@ -400,6 +451,7 @@ $('active').addEventListener('click', e => {
   const f = b.dataset.f;
   if (f === 'aired') F.from = F.to = '';
   else if (f === 'range') F.minLen = F.maxLen = '';
+  else if (f === 'tss') { F.minTss = F.maxTss = ''; F.tss = false; }
   else if (f === 'q') { F.q = ''; $('q').value = ''; }
   else if (f === 'removed') F.removed = false;
   else F[f].delete(b.dataset.name);
@@ -423,15 +475,23 @@ $('insFind').addEventListener('input', () => renderFilters());
 // Applied while typing, and only when the value changed: a redraw as the box loses focus would swallow the very click
 // (a class's button, a filter) that took the focus away.
 let lenTimer = 0;
-for (const k of ['minLen', 'maxLen']) {
-  const apply = () => { clearTimeout(lenTimer); const v = minutesIn($(k).value); if (v !== F[k]) { F[k] = v; render(); } };
+for (const k of ['minLen', 'maxLen', 'minTss', 'maxTss']) {
+  const apply = () => {
+    clearTimeout(lenTimer);
+    const v = minutesIn($(k).value); if (v === F[k]) return;
+    if (/Tss/.test(k) && !F.minTss && !F.maxTss) F.tss = true;   // a first TSS limit: only the classes that have one. Unticked, the others stay in the list
+    F[k] = v; render();
+  };
   $(k).addEventListener('input', () => { clearTimeout(lenTimer); lenTimer = setTimeout(apply, 200); });
   $(k).addEventListener('change', () => { apply(); $(k).value = F[k]; });
 }
 $('from').addEventListener('change', () => { F.from = $('from').value; render(); });
 $('to').addEventListener('change', () => { F.to = $('to').value; render(); });
+$('onlyTss').addEventListener('change', () => { F.tss = $('onlyTss').checked; render(); });
 $('removed').addEventListener('change', () => { F.removed = $('removed').checked; render(); });
 $('sort').addEventListener('change', () => { F.sort = $('sort').value; render(); scrollTo(0, 0); });
+$('showZones').checked = zonesOn;
+$('showZones').addEventListener('change', () => showZones($('showZones').checked));
 addEventListener('hashchange', () => { if (D) { readHash(); render(); } });
 
 // Phone: the filters are a full-screen sheet; Classes | Charts tabs.
@@ -524,6 +584,7 @@ async function start(token) {
   readHash();
   designer.start();
   if (rides.hasSync()) designer.toRides(); else render();
+  graphs = null; asked = false; loadGraphs();
 }
 async function signOut() { designer.forget(); rides.forget(); await auth.signOut(); location.reload(); }
 $('signOutBtn').onclick = signOut;

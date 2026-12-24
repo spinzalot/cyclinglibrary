@@ -7,7 +7,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Cycling Library">
-<link rel="stylesheet" href="styles.css?v=2026-12-24.5">
+<link rel="stylesheet" href="styles.css?v=2026-12-24.6">
 </head>
 <body class="gated view-list">
 <header class="nav">
@@ -85,6 +85,14 @@
         <label>At most <input type="number" id="maxLen" min="1" max="600" step="1" inputmode="numeric" placeholder="any"></label>
       </div>
     </details>
+    <details class="fsec" open data-sec="tss">
+      <summary>TSS <span class="sel" id="selTss"></span></summary>
+      <label class="check"><input type="checkbox" id="onlyTss"> Only classes with a TSS <span class="n num" id="tssN"></span></label>
+      <div class="dates range">
+        <label>At least <input type="number" id="minTss" min="1" max="600" step="1" inputmode="numeric" placeholder="any"></label>
+        <label>At most <input type="number" id="maxTss" min="1" max="600" step="1" inputmode="numeric" placeholder="any"></label>
+      </div>
+    </details>
     <details class="fsec" open data-sec="lang">
       <summary>Language <span class="sel" id="selLang"></span></summary>
       <div class="opts chips" id="fLang" data-f="lang" role="group" aria-label="Languages"></div>
@@ -129,7 +137,7 @@
           <div class="card" id="vSide">
             <div class="listtop"><h2 id="vPicked"></h2> <span id="vCounts" aria-live="polite"></span><span class="spacer"></span>
               <span class="seg" id="vSort" role="group" aria-label="Sort by"><button type="button" data-by="ridden">Ridden</button><button type="button" data-by="aired">Aired</button></span></div>
-            <label class="showdone"><input type="checkbox" id="vShowDone"> Show done</label>
+            <div class="dline"><label class="showdone"><input type="checkbox" id="vShowDone"> Show done</label><label class="showdone"><input type="checkbox" id="vZones"> Show zones</label></div>
             <p class="dnote" id="vNote" role="status" hidden></p>
             <ul id="vList"></ul>
             <button class="btn" type="button" id="vMore" hidden>Show more</button>
@@ -237,7 +245,7 @@
     </section>
 
     <section id="listWrap" aria-label="Classes">
-      <div class="listhead"><span>Tap a title to open the class on Peloton<button type="button" class="hq" data-help="h-list" aria-label="Help with the class list" title="Help with the class list">?</button></span><b class="num" id="dMini" hidden></b></div>
+      <div class="listhead"><span>Tap a title for Peloton<button type="button" class="hq" data-help="h-list" aria-label="Help with the class list" title="Help with the class list">?</button></span><label class="zsw"><input type="checkbox" id="showZones"> Show zones</label><b class="num" id="dMini" hidden></b></div>
       <div id="list" role="list"></div>
       <p class="muted none" id="noneMsg" hidden>No classes match these filters. <button type="button" class="linkbtn" id="clearAll3">Clear all filters</button></p>
     </section>
@@ -290,6 +298,6 @@
 </dialog>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script type="module" src="app.js?v=2026-12-24.5"></script>
+<script type="module" src="app.js?v=2026-12-24.6"></script>
 </body>
 </html>

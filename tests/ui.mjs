@@ -3,7 +3,7 @@
 // If-None-Match and gets 304), every filter's matches and counts checked against an independent count in Node, chart
 // taps, the challenge designer (rules, hand picks, live count, save, conflicts, the kept draft), the list drawing only the rows on screen, the Peloton link, sort, filters kept in the URL, Help, sign-out;
 // then the phone layout (iPhone 13 and the narrow iPhone SE): the Filters sheet, Classes | Charts tabs, no sideways scrolling.
-// Usage: node tests/ui.mjs [desktop | phone | review]   (one part only, so they can run side by side)     Screenshots go to tests/screenshots/ (git-ignored).
+// Usage: node tests/ui.mjs [desktop | phone | review | zones]   (one part only, so they can run side by side)     Screenshots go to tests/screenshots/ (git-ignored).
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, mkdirSync } from 'node:fs';
@@ -21,7 +21,8 @@ const CAT = makeCatalog({ classes: 20000, seed: 3 });
 // Three classes to review zones for: a Tabata, a HIIT class and, much older, a Progression. Titles only, so every count still holds.
 const ZONED = [300, 40, 9000].map((n) => CAT.rows.findIndex((r, i) => i >= n && !r[4 + 8]));   // [12] = purged
 ['30 min Tabata Ride', '30 min HIIT Ride', '30 min Progression Ride'].forEach((t, i) => { CAT.rows[ZONED[i]][1] = t; });
-CAT.rows[ZONED[0]][CAT.fields.indexOf('hasZones')] = 1;   // the Tabata has a timer
+for (const [k, v] of [['hasZones', 1], ['tss', 55]]) CAT.rows[ZONED[0]][CAT.fields.indexOf(k)] = v;   // the Tabata has a timer
+const GRAPHS = JSON.stringify({ v: 1, zones: { [CAT.rows[ZONED[0]][0].slice(0, 12)]: '300 2 20 6 10 1 20 7 60 3.5 1390 1' } });
 const CAT_JSON = JSON.stringify(CAT);
 const TAG = '"lib-test0001"';
 const WORKER = 'https://rpz-worker.spinzalot88.workers.dev';
@@ -60,6 +61,8 @@ const ok = (cond, what) => { if (cond) { passes++; console.log('  ✓', what); }
 function fakeWorker(ctx) {
   const st = { mode: 'ok', calls: [], tag: TAG, designer: true, saves: [], challenges: new Map(), refuse: null, rides: new Map(), marks: new Set(), markCalls: [], failMark: 0, syncedAt: null, posts: [], failRides: 0, rideGets: 0, reviewer: false, zones: new Map(), zoneSaves: [], opens: [] };
   ctx.route('https://accounts.google.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
+  st.his = [];
+  ctx.route('https://cdn.sourdoughrides.com/**', (r) => { st.his.push(r.request().url()); return r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 50"><path d="M0 25H200" stroke="red"/></svg>' }); });
   ctx.route(WORKER + '/**', async (route) => {
     const req = route.request(), url = new URL(req.url());
     const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'ETag, X-Library-Designer, X-Library-Reviewer', ...(st.reviewer ? { 'X-Library-Reviewer': '1' } : {}), ...(st.designer ? { 'X-Library-Designer': '1' } : {}) };
@@ -122,6 +125,7 @@ function fakeWorker(ctx) {
       st.challenges.set(id, c);
       return json(200, { ok: true, challenge: c });
     }
+    if (url.pathname === '/library/api/zone-graphs') { st.graphs = (st.graphs || 0) + 1; return route.fulfill({ status: req.headers()['if-none-match'] === '"g"' ? 304 : 200, headers: { ...cors, ETag: '"g"', 'Content-Type': 'application/json' }, body: GRAPHS }); }
     if (url.pathname !== '/library/api/catalog') return route.fulfill({ status: 404, headers: cors, body: '{"ok":false,"error":"Unknown request."}' });
     const inm = req.headers()['if-none-match'] || null, auth = req.headers().authorization || '';
     const answer = (status, body, extra = {}) => { st.calls.push({ inm, status }); return route.fulfill({ status, headers: { ...cors, 'Content-Type': 'application/json', ...extra }, body }); };
@@ -145,11 +149,78 @@ const clickOpt = (page, f, label) => page.locator(`#filters .opt[data-f="${f}"]`
 // Every ?v= names the same release, so a browser never mixes an old file with a new one.
 const versions = ['index.html', 'app.js', 'designer.js', 'rides.js', 'review.js', 'timer.html', 'timer.js'].flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/\?v=([\d.-]+\d)/g)].map((m) => m[1]));
 const pageVersion = /PAGE_VERSION = '([^']+)'/.exec(readFileSync(join(root, 'app.js'), 'utf8'))[1];
-ok(versions.length === 18 && versions.every((v) => v === pageVersion), `every ?v= is the page version (${pageVersion})`);
+ok(versions.length === 19 && versions.every((v) => v === pageVersion), `every ?v= is the page version (${pageVersion})`);
+/** 21m: small zone graphs and TSS in the lists, the TSS filter, the Show zones switch. */
+async function zoneListTests(browser, name, opts) {
+  const ctx = await browser.newContext(opts), st = fakeWorker(ctx), phone = !!opts.hasTouch, errs = [], say = (c, m) => ok(c, `${name}: ${m}`);
+  await ctx.addInitScript((t) => { try { localStorage.setItem('rpzToken', t); } catch (e) {} }, TOKEN);   // about:blank has no storage
+  const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  const tab = CAT.rows[ZONED[0]], tss = (f) => CAT.rows.filter((r) => !r[F.purged] && f(r[F.tss])).length;
+  const open = async (hash = '') => { await p.goto('about:blank'); await p.goto(BASE + hash); await p.waitForSelector('#work:not([hidden]) #list .row'); };
+  await open();
+  await p.waitForFunction(() => document.querySelector('#list .mini img[src]'));
+  // Every row on screen: its graph, its TSS, its place under the row before it
+  const rows = await p.evaluate(() => [...document.querySelectorAll('#list .row')].map((r) => ({ id: r.querySelector('.t').href.split('classId=')[1], top: parseFloat(r.style.top), h: parseFloat(r.style.height), box: r.scrollHeight, his: r.querySelector('.mini img')?.getAttribute('src') || '', text: r.textContent, zones: r.classList.contains('zones') })));
+  const of = (id) => CAT.rows.find((r) => r[0] === id);
+  say(rows.every((r) => r.zones === (of(r.id)[F.hasZones] === 3 && of(r.id)[F.tss] !== null) && (r.zones ? r.his === `https://cdn.sourdoughrides.com/${r.id}/mini_graph.svg#svgView(preserveAspectRatio(none))` : !r.his)), 'classes with a graph on sourdoughrides.com show it, others none');
+  say(rows.every((r) => (of(r.id)[F.tss] === null ? !/TSS/.test(r.text) : r.text.includes(`TSS ${of(r.id)[F.tss]}`))), 'each class with a TSS shows it');
+  say(rows.every((r, i) => !i || r.top === rows[i - 1].top + rows[i - 1].h) && rows.every((r) => r.box <= r.h) && (new Set(rows.map((r) => r.h)).size === (phone ? 2 : 1)), phone ? 'taller rows only for classes with a graph, one under the other' : 'rows of one height');
+  say(await p.evaluate(() => document.documentElement.scrollWidth <= screen.width), 'no sideways scrolling');
+  // Fast scrolling asks for none of the graphs passed by
+  const before = st.his.length;
+  await p.evaluate(async () => { for (let k = 1; k <= 12; k++) { scrollTo(0, k * 9000); await new Promise((r) => requestAnimationFrame(r)); } });   // in the page: no pauses of the test's own
+  say(st.his.length === before, 'scrolling past asks sourdoughrides.com for nothing');
+  await p.waitForTimeout(400);
+  say(st.his.length > before && st.his.length - before < 40, `stopping asks for the ones on screen (${st.his.length - before})`);
+  await p.evaluate(() => scrollTo(0, document.body.scrollHeight)); await p.waitForTimeout(200);
+  const oldest = CAT.rows.filter((r) => !r[F.purged]).at(-1);
+  say((await p.locator('#list .row .t').last().textContent()) === oldest[F.title] && await p.evaluate(() => { const l = document.getElementById('list').getBoundingClientRect(), r = document.querySelector('#list .row:last-child').getBoundingClientRect(); return Math.abs(l.bottom - r.bottom) < 1; }), 'the end of the list is the oldest class');
+  // One of ours
+  await open('#q=tabata&from=' + new Date(tab[F.aired] * 1000 - 864e5).toISOString().slice(0, 10) + '&to=' + new Date(tab[F.aired] * 1000 + 864e5).toISOString().slice(0, 10));
+  const row = p.locator(`#list .row:has(a[href="timer.html?class=${tab[0]}"])`);
+  await row.locator('.mini svg').waitFor();
+  say(await row.locator('.mini svg path[stroke="#E54455"]').count() === 1 && (await row.locator('.mini b').textContent()) === '7' && (await row.textContent()).includes('TSS 55') && await row.locator('.dz').isVisible(), 'ours: drawn from its zones, the hardest zone\'s number, TSS, marked as a draft');
+  say(await row.locator('a.mini').getAttribute('href') === 'timer.html?class=' + tab[0], 'a tap on it opens the timer');
+  await p.screenshot({ path: join(shots, `zones-${name.replace(' ', '-')}.png`) });
+  // The TSS filter
+  const filters = async (on) => { if (phone) await p.tap(on ? '#openFilters' : '#closeFilters'); };
+  const type = async (id, v) => { await p.fill('#' + id, v); await p.waitForTimeout(300); };
+  await open(); await filters(true);
+  await type('minTss', '40'); await type('maxTss', '50');
+  say(await p.isChecked('#onlyTss') && await count(p) === tss((t) => t >= 40 && t <= 50), 'a TSS range: only classes that have one, in the range');
+  await p.uncheck('#onlyTss');
+  say(await count(p) === tss((t) => t === null || (t >= 40 && t <= 50)) && (await p.textContent('#active')).includes('TSS 40–50, or none'), 'unticked: classes without a TSS stay in the list');
+  await type('maxTss', '60');
+  say(!(await p.isChecked('#onlyTss')) && await p.evaluate(() => location.hash) === '#minTss=40&maxTss=60', 'another limit leaves the tick as it was; kept in the address');
+  await p.check('#onlyTss'); await type('minTss', ''); await type('maxTss', '');
+  say(await count(p) === tss((t) => t !== null) && (await p.textContent('#active')).includes('Has a TSS'), 'the tick alone: every class with a TSS');
+  await filters(false);
+  await p.locator('#active .chip[data-f="tss"]').click();
+  say(await count(p) === tss(() => true) && !(await p.isChecked('#onlyTss')), 'its chip takes it off');
+  // The switch
+  await p.uncheck('#showZones');
+  say(await p.locator('#list .mini').count() === 0 && (await p.locator('#list .row').first().textContent()).length > 10, 'Show zones off: no graphs');
+  const asked = st.his.length, graphs = st.graphs; await p.reload(); await p.waitForSelector('#list .row'); await p.waitForTimeout(400);
+  say(!(await p.isChecked('#showZones')) && await p.locator('#list .mini').count() === 0 && st.his.length === asked && st.graphs === graphs, 'remembered after a reload, and nothing fetched for them');
+  // A challenge's list
+  const ids = [tab[0], ...CAT.rows.filter((r) => r[F.hasZones] === 3 && r[F.tss] !== null && !r[F.purged]).slice(0, 5).map((r) => r[0]), CAT.rows.find((r) => !r[F.rpzType] && !r[F.purged] && !r[F.hasZones])[0]];
+  st.challenges.set('c00000000000z', { id: 'c00000000000z', name: 'Mixed', version: 1, classCount: 7, savedName: 'Jim', savedAt: '2026-12-21T20:00:00.000Z', definition: {}, ids });
+  await go(p, 'challenges'); await p.click('#dItems .ditem'); await p.waitForSelector('#vList li');
+  say(await p.locator('#vList .mini').count() === 0 && await p.locator('#vList li').count() === 7 && (await p.textContent('#vList')).replace(/\u00a0/g, ' ').includes('TSS 55'), 'a challenge: the same switch, off; TSS shown');
+  await p.check('#vZones'); await p.locator('#vList .mini svg').waitFor(); await p.waitForTimeout(400);
+  say(await p.locator('#vList .mini').count() === 6 && await p.locator('#vList .mini img[src]').count() === 5 && await p.evaluate(() => localStorage.getItem('cyclingLibraryZones')) === '1' && await p.evaluate(() => document.documentElement.scrollWidth <= screen.width), 'on: the graphs show there too');
+  await p.locator('#vSide').screenshot({ path: join(shots, `zones-challenge-${name.replace(' ', '-')}.png`) });
+  // Building a challenge: no TSS filter, no graphs, and a TSS filter in use doesn't hide classes from its rules
+  await go(p, 'classes'); await p.goto(BASE + '#tss=1'); await p.waitForTimeout(300);
+  await go(p, 'challenges'); await p.click('#dNew');
+  say(await count(p) === tss(() => true) && await p.locator('#list .mini').count() === 0 && await p.locator('[data-sec="tss"]').isHidden(), 'building a challenge leaves TSS and graphs out');
+  say(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join('; ') : ''));
+  await ctx.close();
+}
 /** The Timer button follows the class: ours, sourdoughrides.com's, or none. */
 async function timerButtons(page) {
   const seen = await page.evaluate(() => [...document.querySelectorAll('#list .row')].map((r) => [r.querySelector('.t').href.split('classId=')[1], r.querySelector('.timer')?.getAttribute('href') || '']));
-  const want = (id) => { const r = CAT.rows.find((x) => x[0] === id); return r[F.hasZones] ? 'timer.html?class=' + id : r[F.rpzType] ? `https://sourdoughrides.com/ride/${id}/timer` : ''; };
+  const want = (id) => { const r = CAT.rows.find((x) => x[0] === id); return r[F.hasZones] === 1 ? 'timer.html?class=' + id : r[F.hasZones] === 3 ? `https://sourdoughrides.com/ride/${id}/timer` : ''; };
   return seen.length > 5 && seen.every(([id, href]) => href === want(id)) && new Set(seen.map(([, h]) => h.slice(0, 5)));
 }
 // The rules file is shared with rpz-worker (its loader works challenges out with it): the copies must be the same.
@@ -254,8 +325,8 @@ async function trackingTests(ctx, page, st) {
   const lens = new Set(mine.map(minOf)).size, types = new Set(mine.map(typeOf)).size;
   ok(await page.locator('#vGrid tbody tr').count() === (types > 7 && types > lens ? types : lens), `${types} types and ${lens} lengths: lengths go down the side unless there are too many types`);
   ok((await page.textContent('#vPicked')) === 'Classes' && await items() === 25 && (await page.textContent('#vMore')) === 'Show more (221 more)', 'starts on every class still to do, 25 at a time');
-  const timers = await page.$$eval('#vList li', (ls) => ls.map((l) => [l.querySelector('a').href.split('classId=')[1], l.querySelectorAll('a')[1]?.getAttribute('href') || '']));
-  ok(timers.some(([, h]) => h) && timers.every(([id, h]) => h === (CAT.rows.find((r) => r[F.id] === id)[F.rpzType] ? `https://sourdoughrides.com/ride/${id}/timer` : '')), 'a Timer button beside Peloton, for the classes that have one');
+  const timers = await page.$$eval('#vList li', (ls) => ls.map((l) => [l.querySelector('a.btn').href.split('classId=')[1], l.querySelectorAll('a.btn')[1]?.getAttribute('href') || '']));
+  ok(timers.some(([, h]) => h) && timers.every(([id, h]) => h === (CAT.rows.find((r) => r[F.id] === id)[F.hasZones] === 3 ? `https://sourdoughrides.com/ride/${id}/timer` : '')), 'a Timer button beside Peloton, for the classes that have one');
   await page.click('#vMore');
   ok(await items() === 50 && (await page.textContent('#vMore')) === 'Show more (196 more)', 'Show more: 25 more');
   // The other layouts
@@ -295,7 +366,7 @@ async function trackingTests(ctx, page, st) {
   ok(await page.locator('#vList li.done').count() === 3 && (await page.locator('#vList li').first().textContent()).includes('Ridden Dec 1, 2026, first Nov 28, 2026') && (await page.textContent('#vMore')) === 'Show more (224 more)', 'Show done: last ridden first, with the dates');
   ok((await page.locator('#vList li').nth(2).textContent()).includes('removed by Peloton'), 'the removed one says so');
   await page.click('#vSort [data-by="aired"]');
-  const airs = mine.map((r) => r[F.aired]).sort((a, b) => b - a), firstTitle = () => page.locator('#vList li a').first().getAttribute('href');
+  const airs = mine.map((r) => r[F.aired]).sort((a, b) => b - a), firstTitle = () => page.locator('#vList li a.btn').first().getAttribute('href');
   ok((await firstTitle()).endsWith(mine.find((r) => r[F.aired] === airs[0])[F.id]), 'Aired: newest first');
   await page.click('#vSort [data-by="aired"]');
   ok((await firstTitle()).endsWith(mine.find((r) => r[F.aired] === airs.at(-1))[F.id]), 'Aired again: oldest first');
@@ -1002,6 +1073,7 @@ try {
     ok(!perr.length, 'no page errors' + (perr.length ? ': ' + perr.join('; ') : ''));
     await pctx.close();
   }
+  if (!PART || PART === 'zones') await Promise.all([zoneListTests(browser, 'computer', { viewport: { width: 1400, height: 900 } }), zoneListTests(browser, 'iPhone 13', devices['iPhone 13']), zoneListTests(browser, 'iPhone SE', devices['iPhone SE'])]);
   if (!PART || PART === 'review') await Promise.all([reviewTests(browser, 'computer', { viewport: { width: 1400, height: 900 } }),
     reviewTests(browser, 'iPhone 13', devices['iPhone 13']), reviewTests(browser, 'iPhone SE', devices['iPhone SE'])]);
 } finally {

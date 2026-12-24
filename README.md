@@ -21,7 +21,7 @@ browser, so browsing sends nothing to the Worker; only challenges and My rides d
 | `review.js` | Zone review, for reviewers only (21e): the PZify rule's draft zones over Peloton's targets, to accept, edit and approve (rpz-worker docs/library/LIBRARY.md section 13) |
 | `checks.js` | Zone review's checks (21k): TSS, the instructor's cues, the time limits. The same definitions as rpz-worker's `tools/pzify/follow-cues`, compared by its `page.mjs`: change both together |
 | `timer.html`, `timer.js` | A class's zone graph and timer (21l; rpz-worker docs/library/TIMER.md): `timer.html?class=<id>`, `#at=<seconds>` starts that far in. A page of its own, so it opens without the catalog; classes whose zones Peloton gives go on to sourdoughrides.com |
-| `zone-graph.js` | The graph as SVG, in the look of sourdoughrides.com's (our own code): the full one and the phone's |
+| `zone-graph.js` | The graph as SVG, in the look of sourdoughrides.com's (our own code): the full one, the phone's, and the lists' small one |
 | `timer-bookmark.js` | The Library Timer bookmark. **Built: don't edit.** Change `tools/timer-sync.js`, then `sh tools/build-timer-sync.sh`; it also writes `tools/timer-sync-shortcut.txt` for the Apple Shortcut, whose link is `SHORTCUT` in timer.js |
 | `designer.js` | Which page shows (Classes, Challenges, My rides); the challenge list and a challenge's progress for every tester; for designers, rules made from the page's filters, classes added or taken out by hand, the live count, save, the unsaved draft (localStorage `cyclingLibraryDraft`) |
 | `challenge-rules.js` | What a challenge is and which classes are in it. **A copy of rpz-worker's `scripts/lib/challenge-rules.mjs`: change both together** |
@@ -48,7 +48,7 @@ every call.
 
 `{v:1, count, fields, instructors[], types[], langs[], added[], rows[[...]]}`, newest first; `fields` names each
 row's columns (`id, title, instructor, aired, durS, types, rpzType, lang, difficulty, pedStart, hasTargets, addedOn,
-purged, hasZones`); instructor, lang and addedOn are indexes into their lists, types an array of indexes. Built by rpz-worker's
+purged, hasZones, tss`); instructor, lang and addedOn are indexes into their lists, types an array of indexes. Built by rpz-worker's
 `scripts/lib/library-rows.mjs` `buildCatalog()`. About 2 MB (650 KB gzipped) for 21k classes.
 
 ## Challenges
@@ -68,7 +68,7 @@ The weekly refresh works the rules out again. Format, routes and limits: rpz-wor
 node tests/ui.mjs          # Playwright: made-up 20,000-class catalog, fake Worker; desktop, iPhone 13 and iPhone SE
 node tests/timer.mjs       # the timer page, its #at= and the Library Timer bookmark (fake Worker, fake Peloton, a clock the test moves)
 node tests/checks.mjs      # Zone review's checks, no browser
-node tests/ui.mjs desktop  # one half only (desktop | phone), so the two can run side by side
+node tests/ui.mjs desktop  # one part only (desktop | phone | review | zones), so they can run side by side
 ```
 
 No download or class data needed. It uses the pre-installed Playwright (`npm i --no-save playwright` and

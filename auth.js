@@ -81,15 +81,15 @@ export async function signOut() {
 // The whole library. A copy is kept in the browser's Cache Storage under its ETag (a hash of the content) and sent
 // back as If-None-Match, so a repeat visit gets a 304 instead of the ~2 MB download (about 650 KB over the wire).
 // onProgress(text) is called with what's happening, for the loading screen.
-export async function catalog(token, onProgress = () => {}) {
+async function stored(token, path, onProgress) {
   let cache = null, saved = null, tag = null;
   try {
     cache = await caches.open(CACHE_NAME);
-    saved = await cache.match(LIBRARY_API + '/catalog');
+    saved = await cache.match(LIBRARY_API + path);
     tag = saved?.headers.get('ETag') || null;
   } catch (e) { cache = null; }   // no Cache Storage (private mode, file://): download every time
   onProgress(tag ? 'Checking for newer class data…' : 'Downloading the class library…');
-  const res = await fetch(LIBRARY_API + '/catalog', { headers: { Authorization: 'Bearer ' + token, ...(tag ? { 'If-None-Match': tag } : {}) } });
+  const res = await fetch(LIBRARY_API + path, { headers: { Authorization: 'Bearer ' + token, ...(tag ? { 'If-None-Match': tag } : {}) } });
   if (res.status === 401) saveToken(null);
   const designer = res.headers.get('X-Library-Designer') === '1';   // may build challenges (the Worker checks again)
   const reviewer = res.headers.get('X-Library-Reviewer') === '1';   // may review zones (likewise)
@@ -100,13 +100,17 @@ export async function catalog(token, onProgress = () => {}) {
   const data = JSON.parse(text);
   if (cache) {
     try {
-      await cache.put(LIBRARY_API + '/catalog', new Response(text, {
+      await cache.put(LIBRARY_API + path, new Response(text, {
         headers: { 'Content-Type': 'application/json', ETag: res.headers.get('ETag') || '' },
       }));
     } catch (e) { /* storage full: next visit downloads again */ }
   }
   return { data, tag: res.headers.get('ETag') || '', designer, reviewer, fromCache: false };
 }
+
+export const catalog = (token, onProgress = () => {}) => stored(token, '/catalog', onProgress);
+/** The zones for the lists' small graphs, kept the same way: {first 12 of the class id: "seconds zone ..."}. About 260 KB, once per version. */
+export const zoneGraphs = async token => (await stored(token, '/zone-graphs', () => {})).data.zones;
 
 // One call to the library's other routes (challenges, rides); the answer's JSON, or an ApiError.
 export async function api(token, method, path, body) {

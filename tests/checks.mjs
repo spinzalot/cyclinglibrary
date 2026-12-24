@@ -23,6 +23,9 @@ ok(kinds([[60, 3.5, 40, 80], [60, 4, 56, 80]], '30 min Progression Ride') === 'o
 ok(kinds([[60, 4, 50, 70], [60, 1, 42, 90]]) === 'ok', 'an easy spin is a rest, not a zone against the cue');
 ok(kinds([[60, 4, 40, 80], [60, 3, 41, 80]]) === '', 'under 5% is no cue');
 ok(kinds([[60, 5, 44, 80], [90, 3, 40, 80]], '30 min Climb Ride') === 'ok' && kinds([[60, 5, 44, 80], [90, 3, 40, 80]]) === 'size', 'a long enough zone 3 is a recovery in a climb only');
+ok(kinds([[60, 2, 25, 80], [8, 2, 40, 80], [30, 6, 40, 105], [60, 1, 25, 80]]) === 'ok,ok', 'resistance, then cadence 8 s later: one cue, at the second');
+ok(kinds([[60, 2, 25, 80], [15, 2, 40, 80], [30, 6, 40, 105], [60, 1, 25, 80]]) === 'still,ok,ok', '15 s apart: two cues');
+ok(kinds([[60, 6, 45, 95], [10, 1, 45, 70], [60, 1, 30, 70]]) === 'ok', 'both down: one cue, at the first');
 ok(kinds([[60, 2, 30, 80], [60, 1, 40, 80], [60, 4, 60, 80]], 'x', [120, 180]) === '', 'nothing in or at the edge of the warm-up');
 
 ok(over([[60, 1, 20, 80], [40, 7, 60, 90], [120, 1, 20, 80]]).some(t => t.startsWith('never: 0:40 at zone 7')), '40 s of zone 7');

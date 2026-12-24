@@ -32,6 +32,33 @@ export function compare(perMin, title) {
 const LADDER = [3, 3.5, 4, 5, 6, 7], EASY = /Climb|Rolling Hills|Progressi|Sweat Steady/;
 const rung = z => { let i = LADDER.length - 1; while (i && LADDER[i] > z) i--; return i + (i < LADDER.length - 1 ? (z - LADDER[i]) / (LADDER[i + 1] - LADDER[i]) : 0); };
 const climbLike = title => EASY.test(title) && !/Low Impact/.test(title);
+/** One [resLo, resHi, cadLo, cadHi] a second from `from`, gaps filled from before, else after; null when there are none. */
+function bySecond(targets, from, to) {
+  const n = to - from, A = Array(n).fill(null);
+  for (const [s, e, ...v] of [...targets].sort((x, y) => x[0] - y[0])) for (let i = Math.max(0, s - from); i < Math.min(n, e + 1 - from); i++) A[i] = v;
+  for (let i = 1; i < n; i++) A[i] ??= A[i - 1];
+  for (let i = n - 2; i >= 0; i--) A[i] ??= A[i + 1];
+  return n && A[0] ? A : null;
+}
+/** The targets with cues that come in pairs as one: only resistance changes and only cadence, 5% or more of RxC each, within 12 s. The closest two first. The
+ *  change is at the second cue, or at the first when both go down. pairCues() in rpz-worker's scripts/lib/follow-cues.mjs: change both together. */
+export function pairTargets(targets, from, to) {
+  const A = bySecond(targets, from, to), x = a => (a[0] + a[1]) / 2 * (a[2] + a[3]) / 2, ch = [], near = [], used = new Set();
+  if (!A) return targets;
+  for (let i = 1; i < A.length; i++) {
+    const p = A[i - 1], q = A[i], r = p[0] !== q[0] || p[1] !== q[1], c = p[2] !== q[2] || p[3] !== q[3];
+    if (r || c) ch.push({ t: i, what: r && c ? 'both' : r ? 'r' : 'c', d: Math.log(x(q) / x(p)) });
+  }
+  const cued = v => v.what !== 'both' && Math.abs(v.d) >= Math.log(1.05) - 1e-9, gap = i => ch[i + 1].t - ch[i].t;
+  for (let i = 0; i + 1 < ch.length; i++) if (cued(ch[i]) && cued(ch[i + 1]) && ch[i].what !== ch[i + 1].what && gap(i) <= 12) near.push(i);
+  const pairs = [];
+  for (const i of near.sort((p, q) => gap(p) - gap(q) || p - q)) if (!used.has(i) && !used.has(i + 1)) { used.add(i).add(i + 1); pairs.push([ch[i].t, ch[i + 1].t, ch[i].d < 0 && ch[i + 1].d < 0]); }
+  if (!pairs.length) return targets;
+  for (const [a, b, down] of pairs.sort((p, q) => p[0] - q[0])) A.fill(down ? A[b] : A[a - 1], a, b);
+  const out = [];
+  for (let a = 0, i = 1; i <= A.length; i++) if (i === A.length || A[i].some((v, k) => v !== A[a][k])) { out.push([from + a, from + i - 1, ...A[a]]); a = i; }
+  return out;
+}
 /** Middle resistance x middle cadence, level by level: [[from, to, RxC]]. A ramp under 7 s joins the next level; under 5% apart is one level. */
 export function levels(targets, from, to) {
   const n = to - from, v = Array(n).fill(null), key = Array(n).fill('');
@@ -67,7 +94,7 @@ function easySeconds(z, title) {
  * Progression (its ladder goes a step at a time) or around a zone 3 recovery.
  */
 export function cues(segs, targets, main, title) {
-  const from = segs[0].a, to = segs[segs.length - 1].b, z = each(segs, from, to), l = levels(targets, from, to), out = [];
+  const from = segs[0].a, to = segs[segs.length - 1].b, z = each(segs, from, to), l = levels(pairTargets(targets, from, to), from, to), out = [];
   const [m0, m1] = main || [from, to], body = z.map((x, i) => (i + from >= m0 && i + from < m1 ? x : 0)), easy = easySeconds(body, title);
   for (let i = 1; i < l.length; i++) {
     const [p, q] = [l[i - 1], l[i]], t = q[0];

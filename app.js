@@ -1,16 +1,17 @@
 // The Cycling Library browser (rpz-worker docs/library/LIBRARY.md, FEATURES 21b). Signs in, gets the catalog
 // (auth.js keeps it in Cache Storage under its ETag), unpacks it into one array per field, then filters, counts and
 // draws in the browser: nothing is sent to the Worker while browsing.
-import * as auth from './auth.js?v=2026-12-24.8';
-import { makeDesigner } from './designer.js?v=2026-12-24.8';
-import { makeProgress } from './progress.js?v=2026-12-24.8';
-import { makeReview } from './review.js?v=2026-12-24.8';
-import { makeRides, takeSync } from './rides.js?v=2026-12-24.8';
-import { miniGraph } from './zone-graph.js?v=2026-12-24.8';
+import * as auth from './auth.js?v=2026-12-26.1';
+import { makeDesigner } from './designer.js?v=2026-12-26.1';
+import { makePower } from './power.js?v=2026-12-26.1';
+import { makeProgress } from './progress.js?v=2026-12-26.1';
+import { makeReview } from './review.js?v=2026-12-26.1';
+import { makeRides, takeSync } from './rides.js?v=2026-12-26.1';
+import { miniGraph } from './zone-graph.js?v=2026-12-26.1';
 
 takeSync();   // a Library Sync hand-off in the address, before anything else reads it
 
-export const PAGE_VERSION = '2026-12-24.8';   // change with every ?v= (index.html, the imports here, in designer.js and in rides.js)
+export const PAGE_VERSION = '2026-12-26.1';   // change with every ?v= (index.html, the imports here, in designer.js, rides.js, power.js and power-graph.js)
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = n => n.toLocaleString('en-US');
@@ -197,13 +198,20 @@ function render() {
 
 // ---------------- the challenge designer (designer.js) ----------------
 let mayDesign = false, catalogTag = '', ruleRows = null, rowAt = null;
+const power = makePower({
+  esc, api: (method, path, body) => auth.api(session, method, path, body), signedOut: () => showSignin('Your sign-in expired. Please sign in again.'),
+  name: () => rides.name(), graphs: id => { const i = indexOf(id); return i !== undefined && (D.zoned[i] === 1 || D.zoned[i] === 2); },
+  changed: () => { drawn = ''; if (R) drawRows(); designer.redrawList(); },
+});
+const indexOf = id => (rowAt ||= new Map(D.id.map((x, i) => [x, i]))).get(id);
 const rides = makeRides({
+  power, about: id => { const i = indexOf(id); return i === undefined ? null : { title: D.title[i], ins: D.insNames[D.ins[i]] }; },
   esc, api: (method, path, body) => auth.api(session, method, path, body), rider: () => auth.riderOf(session), forgetProgress: auth.forgetProgress,
   signedOut: () => showSignin('Your sign-in expired. Please sign in again; a sync that wasn’t saved is kept.'),
   classes: () => Array.from({ length: D.n }, (_, i) => ({ id: D.id[i], title: D.title[i], ins: D.insNames[D.ins[i]], aired: D.aired[i], min: D.min[i] })),
 });
 const designer = makeDesigner({
-  mayDesign: () => mayDesign, rides, progress: makeProgress({ esc, zones: { on: () => zonesOn, set: showZones, html: graphHtml, later: loadHis }, link: PELOTON, mark: (id, on) => auth.api(session, on ? 'PUT' : 'DELETE', '/marks/' + id),
+  mayDesign: () => mayDesign, rides, progress: makeProgress({ esc, graph: power.button, zones: { on: () => zonesOn, set: showZones, html: graphHtml, later: loadHis }, link: PELOTON, mark: (id, on) => auth.api(session, on ? 'PUT' : 'DELETE', '/marks/' + id),
     signedOut: () => showSignin('Your sign-in expired. Please sign in again; the last mark wasn’t saved.') }),
   // One type per class, so the grid adds up: RPZ's, else Peloton's first ("Music (Cycling)" → "Music").
   item: i => ({ id: D.id[i], title: D.title[i], ins: D.insNames[D.ins[i]], aired: D.aired[i], min: D.min[i], gone: !!D.purged[i], i, timer: timerOf(i), tss: D.tss[i],
@@ -220,7 +228,7 @@ const designer = makeDesigner({
     return ruleRows ||= Array.from({ length: D.n }, (_, i) => ({ id: D.id[i], key: D.key[i], ins: D.insNames[D.ins[i]], types: D.types[i].map(t => D.typeNames[t]),
       rpz: D.rpzList[D.rpz[i]] || null, lang: D.langs[D.lang[i]] || null, min: D.min[i], aired: D.aired[i], purged: D.purged[i] }));
   },
-  index: id => (rowAt ||= new Map(D.id.map((x, i) => [x, i]))).get(id),
+  index: indexOf,
   getFilters() {
     const r = {};
     for (const f of FACETS) if (F[f].size) r[f] = f === 'len' ? [...F.len].map(Number) : [...F[f]];
@@ -412,11 +420,11 @@ function rowHtml(i, j) {
   const rpz = D.rpzList[D.rpz[i]];
   const lang = D.langs[D.lang[i]];
   const diff = isNaN(D.diff[i]) ? '' : `<span title="Peloton’s difficulty estimate">Difficulty ${D.diff[i].toFixed(1)}</span>`;
-  const pick = designer.pick(i, D.id[i], D.title[i]), timer = !pick && timerOf(i), graph = pick ? '' : graphHtml(i);
+  const pick = designer.pick(i, D.id[i], D.title[i]), timer = !pick && timerOf(i), mine = pick ? '' : power.button(D.id[i], D.title[i]), graph = pick ? '' : graphHtml(i);
   return `<div class="row${D.purged[i] ? ' gone' : ''}${timer ? ' timed' : ''}${graph ? ' zones' : ''}" role="listitem" style="top:${tops[j]}px;height:${tops[j + 1] - tops[j]}px">
     <a class="t" href="${PELOTON(D.id[i])}" target="_blank" rel="noopener">${esc(D.title[i])}</a>
     <div class="m"><b>${esc(D.insNames[D.ins[i]])}</b><span>${dateFmt.format(new Date(D.aired[i] * 1000))}</span><span class="num">${D.min[i]} min</span>${rpz ? `<span class="pill">${esc(rpz)}</span>` : ''}${D.purged[i] ? '<span class="pill gone">Removed</span>' : ''}</div>
-    ${pick || (timer ? `<a class="btn timer" href="${esc(timer)}" target="_blank" rel="noopener" aria-label="Timer for ${esc(D.title[i])}">Timer</a>` : '')}${graph}
+    ${pick || (timer ? `${mine && '<span class="acts">' + mine}<a class="btn timer" href="${esc(timer)}" target="_blank" rel="noopener" aria-label="Timer for ${esc(D.title[i])}">Timer</a>${mine && '</span>'}` : '')}${graph}
     <div class="m s">${types ? `<span>${esc(types)}</span>` : ''}${lang && lang !== 'english' ? `<span>${esc(LANG_NAME(lang))}</span>` : ''}${diff}${tssHtml(D.tss[i])}${graph && D.zoned[i] === 1 ? '<span class="dz" title="Made by a rule, not checked by a reviewer yet">Draft zones</span>' : ''}</div>
   </div>`;
 }
@@ -562,12 +570,13 @@ async function start(token) {
     const back = sessionStorage.getItem('cyclingLibraryReturn'); sessionStorage.removeItem('cyclingLibraryReturn');
     if (/^timer\.html\?class=[0-9a-f]{32}$/.test(back || '')) return location.replace(back);
   } catch (e) {}
+  let saved = null;
   gate('loading', 'Checking your sign-in…');
   $('who').textContent = auth.nameOf(token) ? `Signed in as ${auth.nameOf(token)}` : 'Signed in'; $('menuWho').hidden = false;
   try {
-    const { data, tag, designer: designs, reviewer } = await auth.catalog(token, m => gate('loading', m));
+    const { data, tag, designer: designs, reviewer, power: rideList } = await auth.catalog(token, m => gate('loading', m));
     gate('loading', 'Getting the classes ready…');
-    D = unpack(data); catalogTag = tag; ruleRows = rowAt = null; mayDesign = designs; $('zonesBtn').hidden = !reviewer;
+    D = unpack(data); catalogTag = tag; ruleRows = rowAt = null; mayDesign = designs; $('zonesBtn').hidden = !reviewer; saved = rideList;
   } catch (e) {
     if (e.status === 401) return showSignin(e.body?.error === 'SIGNIN_EXPIRED' ? 'Your sign-in expired. Please sign in again.' : '');
     if (e.status === 403) {
@@ -583,6 +592,7 @@ async function start(token) {
   $('menuPages').hidden = false;
   readHash();
   designer.start();
+  power.fromHeader(saved);
   if (rides.hasSync()) designer.toRides(); else render();
   graphs = null; asked = false; loadGraphs();
 }

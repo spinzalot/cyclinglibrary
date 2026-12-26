@@ -7,7 +7,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Cycling Library">
-<link rel="stylesheet" href="styles.css?v=2026-12-24.8">
+<link rel="stylesheet" href="styles.css?v=2026-12-26.1">
 </head>
 <body class="gated view-list">
 <header class="nav">
@@ -167,6 +167,12 @@
             <button class="btn" type="button" id="rPhoneOpen">Open Peloton in Safari</button>
             <button class="linkbtn" type="button" id="rPhoneAll">Read all my rides</button></div>
         </div>
+        <div id="rPowerBox" hidden>
+          <h3>My power on zone graphs<button type="button" class="hq" data-help="h-power" aria-label="Help with power graphs" title="Help with power graphs">?</button></h3>
+          <label class="psw"><input type="checkbox" id="rPower"> Save the power, cadence and heart rate of my last 5 rides</label>
+          <p class="small" id="rPowerText"></p>
+          <ul id="rPowerList"></ul>
+        </div>
         <h3>Workouts file</h3>
         <p class="small">From Peloton: your profile › Workouts › Download Workouts. The file stays on this device; only the matching classes are sent.</p>
         <div class="dline"><input type="file" id="rFile" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel" hidden aria-label="Your workouts file">
@@ -292,12 +298,28 @@
   <p class="dnote" id="tNote" role="status"></p>
   <div class="tnav"><button class="btn" type="button" id="tBack">Back</button><button class="btn" type="button" id="tNext">Next</button></div>
 </dialog>
+<dialog id="powerBox" aria-label="My ride over the class’s zones">
+  <div class="helphead"><span class="wtop"><span id="wWhen"></span><select id="wRide" aria-label="Which ride" hidden></select><button type="button" class="hq" data-help="h-power" aria-label="Help with power graphs" title="Help with power graphs">?</button></span><button class="btn" type="button" id="wClose">Close</button></div>
+  <div class="wbody">
+    <p class="small" id="wMsg" role="status"></p>
+    <div id="wGraph" role="img" aria-label="My ride over the class’s zones"></div>
+    <div id="wKeys">
+      <button type="button" class="btn" data-sw="power" title="My power">⚡ Pwr</button><button type="button" class="btn" data-sw="hr">❤️ HR</button><button type="button" class="btn" data-sw="cad">🌀 RPM</button>
+      <button type="button" class="btn" data-sw="hide" title="Hides your power and heart-rate numbers, so a shared graph doesn’t give away your FTP">🔒 Private</button>
+      <label class="wnum" id="wFtpBox" title="Your FTP, for the power zones"><input id="wFtp" type="number" inputmode="numeric" min="50" max="600"><span>FTP</span></label>
+      <label class="wnum" id="wMaxBox" title="Your max heart rate, for Peloton’s heart-rate zones. Kept in this browser only."><input id="wMax" type="number" inputmode="numeric" min="120" max="230"><span>Max</span></label>
+      <button type="button" class="btn" data-sw="smooth" title="Off draws the readings as saved">〰️ Smooth</button><button type="button" class="btn" data-sw="tall" title="The heart-rate and cadence strips twice as tall">↕ Tall</button>
+    </div>
+    <div class="dline"><button class="btn primary" type="button" id="wCopy">Copy</button> <button class="btn" type="button" id="wShare">Share</button>
+      <span class="dz small" id="wDraft" title="Made by a rule, not checked by a reviewer yet" hidden>Draft zones</span> <span class="small muted" id="wSaid" role="status"></span><span class="spacer"></span><a class="small" id="wPeloton" target="_blank" rel="noopener">View on Peloton ↗</a></div>
+  </div>
+</dialog>
 <dialog id="helpView" aria-label="Help">
   <div class="helphead"><h2>Help</h2><button class="btn" type="button" id="helpClose">Close</button></div>
   <div class="help" id="helpBody"><p class="muted">Loading…</p></div>
 </dialog>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script type="module" src="app.js?v=2026-12-24.8"></script>
+<script type="module" src="app.js?v=2026-12-26.1"></script>
 </body>
 </html>

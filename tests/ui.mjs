@@ -3,7 +3,7 @@
 // If-None-Match and gets 304), every filter's matches and counts checked against an independent count in Node, chart
 // taps, the challenge designer (rules, hand picks, live count, save, conflicts, the kept draft), the list drawing only the rows on screen, the Peloton link, sort, filters kept in the URL, Help, sign-out;
 // then the phone layout (iPhone 13 and the narrow iPhone SE): the Filters sheet, Classes | Charts tabs, no sideways scrolling.
-// Usage: node tests/ui.mjs [desktop | phone | review | zones]   (one part only, so they can run side by side)     Screenshots go to tests/screenshots/ (git-ignored).
+// Usage: node tests/ui.mjs [desktop | phone | review | zones | power]   (one part only, so they can run side by side)     Screenshots go to tests/screenshots/ (git-ignored).
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, mkdirSync } from 'node:fs';
@@ -57,15 +57,16 @@ const BASE = `http://127.0.0.1:${server.address().port}/`;
 let failures = 0, passes = 0;
 const ok = (cond, what) => { if (cond) { passes++; console.log('  ✓', what); } else { failures++; console.log('  ✗', what); } };
 
+const savedList = (st) => [...st.saved.values()].map((t) => [t.w, t.c, t.at]).sort((a, b) => b[2] - a[2]);
 // The fake Worker. mode: 'ok' | 'denied' | 'expired' | 'down'. Records each catalog request's If-None-Match and answer.
 function fakeWorker(ctx) {
-  const st = { mode: 'ok', calls: [], tag: TAG, designer: true, saves: [], challenges: new Map(), refuse: null, rides: new Map(), marks: new Set(), markCalls: [], failMark: 0, syncedAt: null, posts: [], failRides: 0, rideGets: 0, reviewer: false, zones: new Map(), zoneSaves: [], opens: [] };
+  const st = { mode: 'ok', calls: [], tag: TAG, designer: true, saves: [], challenges: new Map(), refuse: null, rides: new Map(), marks: new Set(), markCalls: [], failMark: 0, syncedAt: null, posts: [], failRides: 0, rideGets: 0, reviewer: false, zones: new Map(), zoneSaves: [], opens: [], power: false, saved: new Map(), powerPosts: [], failPower: 0 };
   ctx.route('https://accounts.google.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
   st.his = [];
   ctx.route('https://cdn.sourdoughrides.com/**', (r) => { st.his.push(r.request().url()); return r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 50"><path d="M0 25H200" stroke="red"/></svg>' }); });
   ctx.route(WORKER + '/**', async (route) => {
     const req = route.request(), url = new URL(req.url());
-    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'ETag, X-Library-Designer, X-Library-Reviewer', ...(st.reviewer ? { 'X-Library-Reviewer': '1' } : {}), ...(st.designer ? { 'X-Library-Designer': '1' } : {}) };
+    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'ETag, X-Library-Designer, X-Library-Reviewer, X-Library-Power', ...(st.power && url.pathname === '/library/api/catalog' ? { 'X-Library-Power': ['on', ...savedList(st).map((r) => r.join('.'))].join(';') } : {}), ...(st.reviewer ? { 'X-Library-Reviewer': '1' } : {}), ...(st.designer ? { 'X-Library-Designer': '1' } : {}) };
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'Access-Control-Allow-Headers': 'Authorization, If-None-Match, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE' } });
     const say = (status, o) => route.fulfill({ status, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify(o) });
     const zn = /^\/library\/api\/zones(?:\/(\w+))?$/.exec(url.pathname);
@@ -102,14 +103,31 @@ function fakeWorker(ctx) {
     if (url.pathname === '/library/api/rides') {
       if (st.mode === 'expired') return say(401, { ok: false, error: 'SIGNIN_EXPIRED' });
       if (req.method() === 'GET') st.rideGets++;
-      if (req.method() === 'GET') return say(200, { ok: true, count: st.rides.size, marks: st.marks.size, syncedAt: st.syncedAt });
-      if (req.method() === 'DELETE') { const deleted = st.rides.size, marks = st.marks.size; st.rides.clear(); st.marks.clear(); st.syncedAt = null; return say(200, { ok: true, deleted, marks }); }
+      if (req.method() === 'GET') return say(200, { ok: true, count: st.rides.size, marks: st.marks.size, syncedAt: st.syncedAt, power: st.power });
+      if (req.method() === 'DELETE') { const deleted = st.rides.size, marks = st.marks.size, powerRides = st.saved.size; st.rides.clear(); st.marks.clear(); st.saved.clear(); st.power = false; st.syncedAt = null; return say(200, { ok: true, deleted, marks, powerRides }); }
       if (st.failRides) { st.failRides--; return say(500, { ok: false, error: 'Something went wrong.' }); }
       const { rides } = req.postDataJSON(), hadRides = st.rides.size > 0; let changed = 0;
       st.posts.push(rides);
       for (const [id, a, b] of rides) { const w = st.rides.get(id); if (!w || a < w[0] || b > w[1]) { changed++; st.rides.set(id, w ? [Math.min(a, w[0]), Math.max(b, w[1])] : [a, b]); } }
       st.syncedAt = '2026-12-22T20:00:00.000Z';
-      return say(200, { ok: true, hadRides, changed, count: st.rides.size, marks: st.marks.size, syncedAt: st.syncedAt });
+      return say(200, { ok: true, hadRides, changed, count: st.rides.size, marks: st.marks.size, syncedAt: st.syncedAt, power: st.power });
+    }
+    const pwr = /^\/library\/api\/power(?:\/(\w+))?$/.exec(url.pathname);
+    if (pwr) {
+      if (st.mode === 'expired') return say(401, { ok: false, error: 'SIGNIN_EXPIRED' });
+      if (req.method() === 'PUT') { st.power = req.postDataJSON().on; if (!st.power) st.saved.clear(); return say(200, { ok: true, power: st.power, saved: savedList(st) }); }
+      if (req.method() === 'POST') {
+        if (st.failPower) { st.failPower--; return say(500, { ok: false, error: 'Something went wrong.' }); }
+        const { traces } = req.postDataJSON(); st.powerPosts.push(traces);
+        for (const t of traces) st.saved.set(t.w, t);
+        for (const [w] of savedList(st).slice(5)) st.saved.delete(w);
+        return say(200, { ok: true, power: true, saved: savedList(st) });
+      }
+      const t = st.saved.get(pwr[1]), c = t && CAT.rows.find((r) => r[0] === t.c);
+      st.powerGets = (st.powerGets || 0) + 1;
+      if (!t) return say(404, { ok: false, error: 'That ride isn’t saved any more. Library Sync saves your newest 5.' });
+      return say(200, { ok: true, ride: { id: t.w, at: t.at, ftp: t.ftp, step: t.s, watts: t.p, cadence: t.r, heartrate: t.h }, class: { id: t.c, title: c[F.title], instructor: 'Emma Lovewell', aired: c[F.aired], dur: 1800 },
+        zones: { seg: POWER_SEG, ped: 60, draft: true, warm: 300, cool: 120 }, elsewhere: false });
     }
     const ch = /^\/library\/api\/challenges(?:\/(\w+))?$/.exec(url.pathname);
     if (ch) {
@@ -147,9 +165,9 @@ const optCount = async (page, f, label) => {
 const clickOpt = (page, f, label) => page.locator(`#filters .opt[data-f="${f}"]`, { has: page.locator('.ol', { hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) }).click();
 
 // Every ?v= names the same release, so a browser never mixes an old file with a new one.
-const versions = ['index.html', 'app.js', 'designer.js', 'rides.js', 'review.js', 'timer.html', 'timer.js'].flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/\?v=([\d.-]+\d)/g)].map((m) => m[1]));
+const versions = ['index.html', 'app.js', 'designer.js', 'rides.js', 'review.js', 'power.js', 'power-graph.js', 'timer.html', 'timer.js'].flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/\?v=([\d.-]+\d)/g)].map((m) => m[1]));
 const pageVersion = /PAGE_VERSION = '([^']+)'/.exec(readFileSync(join(root, 'app.js'), 'utf8'))[1];
-ok(versions.length === 19 && versions.every((v) => v === pageVersion), `every ?v= is the page version (${pageVersion})`);
+ok(versions.length === 24 && versions.every((v) => v === pageVersion), `every ?v= is the page version (${pageVersion})`);
 /** 21m: small zone graphs and TSS in the lists, the TSS filter, the Show zones switch. */
 async function zoneListTests(browser, name, opts) {
   const ctx = await browser.newContext(opts), st = fakeWorker(ctx), phone = !!opts.hasTouch, errs = [], say = (c, m) => ok(c, `${name}: ${m}`);
@@ -239,7 +257,9 @@ async function fakePeloton(ctx, p) {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: h });
     const json = (o) => r.fulfill({ status: 200, headers: h, contentType: 'application/json', body: JSON.stringify(o) });
     if (r.request().headers().authorization !== 'Bearer good') return r.fulfill({ status: 401, headers: h, body: '{}' });
-    if (u.pathname === '/api/me') return json({ id: 'a'.repeat(32), username: p.name });
+    if (u.pathname === '/api/me') return json({ id: 'a'.repeat(32), username: p.name, ...p.me });
+    const one = /^\/api\/workout\/(\w+)(\/performance_graph)?$/.exec(u.pathname);
+    if (one) { (p.asked ||= []).push(u.pathname + u.search); const x = p.power?.(one[1], !!one[2]); return x ? json(x) : r.fulfill({ status: 404, headers: h, body: '{}' }); }
     const limit = +u.searchParams.get('limit'), at = +u.searchParams.get('page') * limit;
     p.pages.push([limit, at]);
     if (p.broken.some((b) => b >= at && b < at + limit)) return r.fulfill({ status: 500, headers: h, body: '{}' });
@@ -513,6 +533,126 @@ async function trackingTests(ctx, page, st) {
   await page.click('#helpClose');
   await page.goto(BASE);
   await page.waitForSelector('#work:not([hidden])');   // settled: the next test changes the Worker's answers
+}
+
+// ---- my power over the zones (21g) ----
+/** 30 minutes for the graph: a warm-up, efforts in zones 6 and 4 with rests, a cool-down. */
+const POWER_ZONES = [[300, 2], ...Array.from({ length: 11 }, (_, i) => [[60, i % 2 ? 4 : 6], [65, 1.5]]).flat(), [5, 2], [120, 1]];
+const POWER_SEG = (() => { let t = 60; return POWER_ZONES.flatMap(([s, z]) => { t += s; return [t - s, t - 1, z]; }); })();
+async function powerTests(browser, name, opts) {
+  const phone = !!opts.hasTouch, say = (c, m) => ok(c, `${name}: ${m}`), errs = [];
+  const ctx = await browser.newContext({ ...opts, ...(phone ? {} : { permissions: ['clipboard-read', 'clipboard-write'] }) }), st = fakeWorker(ctx), page = await ctx.newPage();
+  page.setDefaultTimeout(10000);
+  page.on('pageerror', (e) => errs.push(e.message));
+  // Six finished rides, newest first: two of the Tabata class, a Power Zone class, two others, and one too many; around them what must be left out.
+  const tab = CAT.rows[ZONED[0]], pz = CAT.rows.find((r) => r[F.hasZones] === 3 && !r[F.purged]), rest = CAT.rows.filter((r) => !r[F.hasZones] && !r[F.purged]).slice(0, 3), wid = (n) => String(n).repeat(32);
+  const w = (n, row, over = {}) => ({ id: wid(n), start_time: T0 - n * DAY, fitness_discipline: 'cycling', status: 'COMPLETE', total_work: 5e5, ride: { id: row[F.id] }, ...over });
+  const at = (s) => { let t = 0; return POWER_ZONES.find(([n]) => (t += n) > s)[1]; }, W = [0, 90, 130, 165, 195, 225, 270, 320];
+  const watts = (s) => W[Math.floor(at(s))] + (s * 37) % 21 - 10, secs = Array.from({ length: 1800 }, (_, i) => i + 1);
+  const p = { name: 'BikeRider', pages: [], broken: [], me: { default_max_heart_rate: 181.4, cycling_ftp: 199 },
+    workouts: [w(8, tab, { status: 'IN_PROGRESS' }), w(9, tab, { total_work: 0 }), w(7, tab, { fitness_discipline: 'running' }), { ...w(6, tab), ride: { id: '0'.repeat(32) } }, w(1, tab), w(2, pz), w(3, tab), w(4, rest[0]), w(5, rest[1]), { ...w(6, rest[2]), id: 'b'.repeat(32) }]
+      .sort((a, b) => b.start_time - a.start_time),
+    power: (id, graph) => !graph ? (id === wid(4) ? null : { ftp_info: { ftp: 200 } }) : { seconds_since_pedaling_start: secs, metrics: [{ slug: 'output', values: secs.map((s) => watts(s - 1)) },
+      ...(id === wid(3) ? [] : [{ slug: 'cadence', values: secs.map((s) => 70 + at(s - 1) * 5 + s % 5) }, { slug: 'heart_rate', values: secs.map((s) => (s === 7 ? null : Math.round(110 + 45 * Math.min(1, s / 900)))) }])] } };
+  await fakePeloton(ctx, p);
+  const code = JSON.parse(/LIBRARY_SYNC = (".*");/.exec(readFileSync(join(root, 'bookmark.js'), 'utf8'))[1]);
+  const sync = async () => {
+    await page.goto('https://members.onepeloton.com/profile/workouts');
+    await page.evaluate(() => localStorage.setItem('auth', JSON.stringify({ body: { access_token: 'good' }, expiresAt: 4e9 })));
+    p.asked = [];
+    await page.evaluate((c) => { location.href = c; }, code);
+    await page.waitForURL(LIVE + '**');
+  };
+  const note = (t) => page.waitForFunction((x) => !document.getElementById('rNote').hidden && document.getElementById('rNote').textContent.includes(x), t);
+  const free = () => page.waitForFunction(() => !document.getElementById('rPower').disabled);
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= screen.width);
+  await page.goto(LIVE); await page.evaluate((t) => localStorage.setItem('rpzToken', t), TOKEN);
+
+  // Off: a sync brings the power, the page sends none of it
+  await sync(); await page.waitForSelector('#rAsk:not([hidden])'); await page.click('#rYes'); await note('Synced from BikeRider');
+  say(!(await page.isChecked('#rPower')) && !st.powerPosts.length && !st.saved.size && await page.evaluate(() => localStorage.getItem('rpzMaxHr')) === null && !(await page.evaluate(() => localStorage.getItem('cyclingLibraryRides'))), 'off to start: a sync saves the rides and drops their power, sending none');
+  say(p.asked.filter((u) => u.endsWith('performance_graph?every_n=1')).length === 5, 'the bookmark reads the newest 5 finished rides');
+  // On: the sync that just came in is saved, without another
+  await page.click('#rPower'); await page.waitForSelector('#rPowerList li'); await free();
+  const sent = st.powerPosts[0], mean = (f, k) => Math.round([0, 1, 2, 3, 4].reduce((a, i) => a + f(k * 5 + i), 0) / 5);
+  say(sent.map((t) => t.w[0]).join('') === '12345' && sent.every((t) => t.s === 5 && t.p.length === 360 && t.p.every((v, k) => v === mean(watts, k))), 'on: the last sync is saved at once, each ride as true 5 s averages');
+  say(sent[0].h[1] === Math.round([6, 8, 9, 10].reduce((a, s) => a + Math.round(110 + 45 * s / 900), 0) / 4) && !sent[2].h.length && !sent[2].r.length && sent[0].ftp === 200 && sent[3].ftp === 199, 'a missing second is left out of the average; no heart rate stays none; the FTP of the ride, else my own');
+  say(await page.evaluate(() => localStorage.getItem('rpzMaxHr')) === '181', 'Peloton’s max heart rate stays in this browser');
+  say(await page.locator('#rPowerList li').count() === 5 && await page.locator('#rPowerList .graph').count() === 2 && (await page.textContent('#rPowerList')).includes('No zones here') && await fits(), 'My rides lists the 5, with Graph on those of a class with our zones');
+  await page.locator('#rPowerBox').scrollIntoViewIfNeeded(); await page.screenshot({ path: join(shots, `power-rides-${name.replace(' ', '-')}.png`) });
+  // The next sync: sent again without asking; trouble with it loses no rides
+  st.failPower = 1; await sync(); await note('couldn’t be saved');
+  say((await page.textContent('#rNote')).includes('Synced from BikeRider') && st.saved.size === 5, 'when the power can’t be saved, the rides are, and it says so');
+  await sync(); await note('The power of your newest 5 rides is in too');
+  // An older Library Sync
+  await page.goto('about:blank');
+  const { deflateRawSync } = await import('node:zlib');
+  await page.goto(LIVE + '#ls=' + deflateRawSync(JSON.stringify([[tab[0], T0, T0]])).toString('base64url') + '&f=0&u=BikeRider&k=0&v=1'); await note('1 class read');
+  say((await page.textContent('#rPowerText')).includes('brings no power') && st.saved.size === 5, 'a Library Sync from before: says to set it up again, and keeps what is saved');
+
+  // In the class list, after a reload: known from the catalog's own answer
+  await page.goto('about:blank'); const gets = st.rideGets;
+  const dayOf = (d) => new Date((tab[F.aired] + d * DAY) * 1000).toISOString().slice(0, 10);
+  await page.goto(LIVE + `#q=tabata&from=${dayOf(-1)}&to=${dayOf(1)}`); await page.waitForSelector('#list .graph');
+  const row = page.locator('#list .row:has(.graph)');
+  say(await row.count() === 1 && await row.locator(`a.timer[href="timer.html?class=${tab[0]}"]`).isVisible() && st.rideGets === gets && await fits() && await row.evaluate((r) => r.scrollHeight <= r.clientHeight + 1), 'the class list: Graph beside Timer on that class only, with no request of its own');
+  await row.scrollIntoViewIfNeeded(); await row.screenshot({ path: join(shots, `power-list-${name.replace(' ', '-')}.png`) });
+  await row.locator('.graph').click();
+  await page.waitForSelector('#wGraph svg [data-trace="power"]');
+  const svg = () => page.evaluate(() => { const s = document.querySelector('#wGraph svg'); return { text: s.textContent, h: +s.getAttribute('height'), w: +s.getAttribute('width'), traces: [...s.querySelectorAll('[data-trace]')].map((t) => t.dataset.trace).join() }; });
+  const sw = (k) => page.click(`#wKeys [data-sw="${k}"]`), on = (k) => page.getAttribute(`#wKeys [data-sw="${k}"]`, 'aria-pressed');
+  let g = await svg();
+  say(g.traces === 'power' && g.text.includes('BikeRider') && !/\dW(?!ARM)|NP|kJ/.test(g.text) && await on('hide') === 'true' && await page.inputValue('#wFtp') === '200' && await page.isVisible('#wDraft'), 'the graph: my line and name over the zones, Private on (no watts), the ride’s FTP, marked as a draft');
+  say(phone ? g.w < 400 : g.w === 1120, phone ? 'drawn at the phone’s size' : 'the full graph');
+  const plain = g.h;
+  await sw('hr'); await sw('cad'); g = await svg();
+  say(g.traces === 'power,hr,cad' && g.h > plain && await page.isHidden('#wMsg'), 'HR and RPM: a strip each');
+  await page.screenshot({ path: join(shots, `power-private-${name.replace(' ', '-')}.png`) });
+  await sw('hide'); g = await svg();
+  const { rideStats, perSecond } = await import('../power-graph.js'), stats = rideStats(perSecond(sent[0].p, 5, 1800), 200);
+  say(g.text.includes(`${stats.avg}W`) && g.text.includes(`${stats.np}W`) && g.text.includes(`${stats.kj}kJ`) && g.text.includes('110') && g.text.includes(String(stats.tss)), `Private off: my numbers (${stats.avg} W, NP ${stats.np}, ${stats.kj} kJ, TSS ${stats.tss}) and the watts between the zones`);
+  await page.screenshot({ path: join(shots, `power-${name.replace(' ', '-')}.png`) });
+  const before = g.h; await sw('tall'); say((await svg()).h > before * 1.15, 'Tall: taller strips');
+  await sw('tall'); await sw('smooth'); say(await on('smooth') === 'false', 'Smooth turns off');
+  await sw('power'); say((await svg()).traces === 'hr,cad' && !(await svg()).text.includes('kJ'), 'Pwr off: my line and its numbers go');
+  await sw('power');
+  await page.fill('#wFtp', '20'); say((await page.textContent('#wMsg')).includes('Enter your FTP') && await page.isDisabled('#wCopy'), 'an FTP out of range: asks for one, nothing to copy');
+  await page.fill('#wFtp', '250'); say((await svg()).text.includes('138') && await page.evaluate(() => localStorage.getItem('rpzFtp')) === '250', 'another FTP: drawn against it, and remembered');
+  await page.fill('#wMax', ''); say((await page.textContent('#wMsg')).includes('max heart rate') && await page.evaluate(() => localStorage.getItem('rpzMaxHr')) === null, 'no max heart rate: asks for one');
+  await page.fill('#wMax', '185');
+  // The other ride of the class has no heart rate or cadence
+  say(await page.locator('#wRide option').count() === 2, 'two rides of the class: a picker');
+  await page.selectOption('#wRide', wid(3)); await page.waitForFunction(() => document.querySelector('#wGraph svg') && document.querySelector('#wKeys [data-sw="hr"]').disabled);
+  say((await svg()).traces === 'power' && await page.isDisabled('#wKeys [data-sw="cad"]') && await page.inputValue('#wFtp') === '200', 'a ride without heart rate or cadence: those are off');
+  await page.selectOption('#wRide', wid(1)); await page.waitForFunction(() => document.querySelectorAll('#wGraph [data-trace]').length === 3);
+  say(await page.evaluate(() => { const b = document.getElementById('powerBox'); return b.scrollWidth <= b.clientWidth; }) && await fits(), 'nothing runs off the side');
+  if (!phone) {
+    await page.click('#wCopy'); await page.waitForFunction(() => document.getElementById('wSaid').textContent);
+    const png = await page.evaluate(async () => { const [i] = await navigator.clipboard.read(), b = await createImageBitmap(await i.getType('image/png')); return [b.width, b.height]; });
+    say((await page.textContent('#wSaid')).startsWith('Graph copied') && png[0] === 2240 && png[1] === (478 + 260 + 52) * 2, `Copy: the full graph as a picture (${png.join(' × ')})`);
+  }
+  await page.click('#wClose');
+  const asked = st.powerGets; await page.click('#list .graph'); await page.waitForSelector('#wGraph [data-trace="hr"]');
+  say(st.powerGets === asked, 'opened again: not fetched again, and the switches as left');
+  await page.keyboard.press('Escape');
+  // A challenge's list
+  st.challenges.set('c00000000000p', { id: 'c00000000000p', name: 'Power', version: 1, classCount: 2, savedName: 'Jim', savedAt: '2026-12-21T20:00:00.000Z', definition: {}, ids: [tab[0], pz[0], rest[0][0]] });
+  await go(page, 'challenges'); await page.click('#dItems .ditem'); await page.waitForSelector('#vList li');
+  if (await page.isVisible('#vShowDone')) await page.check('#vShowDone');
+  say(await page.locator('#vList .graph').count() === 1 && await fits(), 'a challenge: Graph on that class');
+  // Off again
+  await go(page, 'rides'); await page.waitForSelector('#rPowerList li'); await free();
+  page.once('dialog', (d) => d.dismiss()); await page.click('#rPower');
+  say(await page.isChecked('#rPower') && st.saved.size === 5, 'turning it off asks first; No keeps it');
+  page.once('dialog', (d) => d.accept()); await page.click('#rPower'); await page.waitForFunction(() => !document.querySelector('#rPowerList li')); await free();
+  say(!(await page.isChecked('#rPower')) && !st.power && !st.saved.size, 'off: the saved rides are deleted');
+  await go(page, 'classes'); say(await page.locator('#list .row').count() > 0 && await page.locator('#list .graph').count() === 0, 'and the Graph buttons are gone');
+  // Delete my rides takes it all
+  await sync(); await note('Synced'); await page.click('#rPower'); await page.waitForSelector('#rPowerList li'); await free();
+  page.once('dialog', (d) => d.accept()); await page.click('#rDelete'); await note('the power of 5 rides');
+  say(!st.saved.size && !st.power && !(await page.isChecked('#rPower')) && await page.locator('#rPowerList li').count() === 0, 'Delete my rides: the saved power goes too, and saving is off');
+  say(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join('; ') : ''));
+  await ctx.close();
 }
 
 // ---- zone review (21e) ----
@@ -1074,6 +1214,13 @@ try {
     await pctx.close();
   }
   if (!PART || PART === 'zones') await Promise.all([zoneListTests(browser, 'computer', { viewport: { width: 1400, height: 900 } }), zoneListTests(browser, 'iPhone 13', devices['iPhone 13']), zoneListTests(browser, 'iPhone SE', devices['iPhone SE'])]);
+  if (!PART || PART === 'power') {
+    const { rideStats, zoneAt, perSecond } = await import('../power-graph.js'), hour = rideStats(Array(3600).fill(200), 200);
+    ok(hour.tss === 100 && hour.np === 200 && hour.kj === 720 && hour.zones[4] === 3600, 'an hour at FTP: TSS 100, all of it in zone 4');
+    ok(Math.abs(zoneAt(110, 200) - 1) < 1e-9 && zoneAt(0, 200) === 0 && Math.abs(zoneAt(320, 200) - 6.5) < 1e-9 && zoneAt(999, 200) === 7, 'watts on the graph: 55% on the line over zone 1, 160% in the middle of zone 7, the top at most');
+    ok(perSecond([1, 2], 5, 7).join('') === '1111122' && !perSecond([0, 0], 5, 10).length, 'readings by the second, no longer than the class; all zeros are none');
+    await Promise.all([powerTests(browser, 'computer', { viewport: { width: 1400, height: 900 } }), powerTests(browser, 'iPhone 13', devices['iPhone 13']), powerTests(browser, 'iPhone SE', devices['iPhone SE'])]);
+  }
   if (!PART || PART === 'review') await Promise.all([reviewTests(browser, 'computer', { viewport: { width: 1400, height: 900 } }),
     reviewTests(browser, 'iPhone 13', devices['iPhone 13']), reviewTests(browser, 'iPhone SE', devices['iPhone SE'])]);
 } finally {

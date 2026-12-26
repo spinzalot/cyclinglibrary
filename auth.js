@@ -93,7 +93,8 @@ async function stored(token, path, onProgress) {
   if (res.status === 401) saveToken(null);
   const designer = res.headers.get('X-Library-Designer') === '1';   // may build challenges (the Worker checks again)
   const reviewer = res.headers.get('X-Library-Reviewer') === '1';   // may review zones (likewise)
-  if (res.status === 304 && saved) return { data: await saved.json(), tag, designer, reviewer, fromCache: true };
+  const power = res.headers.get('X-Library-Power');   // my saved rides (power.js); never in the stored copy
+  if (res.status === 304 && saved) return { data: await saved.json(), tag, designer, reviewer, power, fromCache: true };
   if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})));
   if (tag) onProgress('Downloading newer class data…');
   const text = await res.text();
@@ -105,7 +106,7 @@ async function stored(token, path, onProgress) {
       }));
     } catch (e) { /* storage full: next visit downloads again */ }
   }
-  return { data, tag: res.headers.get('ETag') || '', designer, reviewer, fromCache: false };
+  return { data, tag: res.headers.get('ETag') || '', designer, reviewer, power, fromCache: false };
 }
 
 export const catalog = (token, onProgress = () => {}) => stored(token, '/catalog', onProgress);

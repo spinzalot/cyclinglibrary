@@ -20,6 +20,7 @@ browser, so browsing sends nothing to the Worker; only challenges and My rides d
 | `app.js` | The page: unpacks the catalog into one array per field, filters and counts in one pass, charts, the class list (only rows on screen are drawn), filters kept in the URL's `#`, the ☰ menu (Classes, Challenges, My rides, Help, Sign out), Help. Bump `PAGE_VERSION` and every `?v=` (index.html, the imports in app.js, designer.js, rides.js, review.js, power.js, power-graph.js, timer.html and timer.js) together on each release; the tests check |
 | `review.js` | Zone review, for reviewers only (21e): the PZify rule's draft zones over Peloton's targets, to accept, edit and approve (rpz-worker docs/library/LIBRARY.md section 13) |
 | `checks.js` | Zone review's checks (21k): TSS, the instructor's cues, the time limits. The same definitions as rpz-worker's `tools/pzify/follow-cues`, compared by its `page.mjs`: change both together |
+| `similar.js` | Zone review's "more like this" (21n): the ride's segments like the one just changed, for `review.js` to offer the same zone |
 | `timer.html`, `timer.js` | A class's zone graph and timer (21l; rpz-worker docs/library/TIMER.md): `timer.html?class=<id>`, `#at=<seconds>` starts that far in. A page of its own, so it opens without the catalog; classes whose zones Peloton gives go on to sourdoughrides.com |
 | `zone-graph.js` | The graph as SVG, in the look of sourdoughrides.com's (our own code): the full one, the phone's, and the lists' small one |
 | `timer-bookmark.js` | The Library Timer bookmark. **Built: don't edit.** Change `tools/timer-sync.js`, then `sh tools/build-timer-sync.sh`; it also writes `tools/timer-sync-shortcut.txt` for the Apple Shortcut, whose link is `SHORTCUT` in timer.js |
@@ -69,7 +70,7 @@ The weekly refresh works the rules out again. Format, routes and limits: rpz-wor
 ```
 node tests/ui.mjs          # Playwright: made-up 20,000-class catalog, fake Worker; desktop, iPhone 13 and iPhone SE
 node tests/timer.mjs       # the timer page, its #at= and the Library Timer bookmark (fake Worker, fake Peloton, a clock the test moves)
-node tests/checks.mjs      # Zone review's checks, no browser
+node tests/checks.mjs      # Zone review's checks and similar segments, no browser
 node tests/ui.mjs desktop  # one part only (desktop | phone | review | zones | power), so they can run side by side
 ```
 

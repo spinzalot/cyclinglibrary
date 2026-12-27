@@ -1,5 +1,6 @@
 // Zone review's checks (checks.js) on made-up classes: node tests/checks.mjs
 import { tss, compare, cues, limits } from '../checks.js';
+import { similar } from '../similar.js';
 let bad = 0;
 const ok = (c, what, got) => { console.log(c ? '  ✓' : '  ✗', what, c ? '' : JSON.stringify(got)); if (!c) bad++; };
 /** [seconds, zone, resistance, cadence] a piece, from 0:00. */
@@ -39,4 +40,16 @@ const tab = Array.from({ length: 20 }, (_, i) => i % 2 ? [10, 1, 20, 80] : [20, 
 ok(over(tab).some(t => t.startsWith('never: 3:20 at zone 5 and up without')) && over(tab.slice(0, 16)).every(t => !t.includes('without')), 'ten rounds of 20/10 are 3:20 without a recovery; eight are fine', over(tab));
 ok(over([...tab.slice(0, 15), [25, 1, 20, 80], ...tab.slice(0, 15)]).every(t => !t.includes('without')) && over([...tab.slice(0, 15), [24, 1, 20, 80], ...tab.slice(0, 15)]).some(t => t.includes('5:20')), '25 s is a recovery, 24 s is not');
 ok(over([[60, 5, 50, 80], [61, 1, 20, 80], [60, 5, 50, 80]]).length === 0 && over([[180, 4, 45, 80], [60, 1, 20, 80], [60, 5, 50, 80]]).some(t => t.includes('0:30 short of recovery')), 'recovery by set: 1:1 at zone 5, 2:1 at zone 4');
+
+// "More like this" (similar.js): the first 30 s effort (index 1) was zone 4 before its change
+const like = (list, main = null, i = 1, from = 4) => { const m = made(list); return similar(m.segs, i, from, m.targets, main).join(); };
+const rest = [40, 1, 30, 80], eff = [30, 5, 50, 90];
+ok(like([rest, eff, rest, [34, 4, 51, 90], rest, [30, 4, 50, 87]]) === '3,5', 'efforts a little longer or a little different');
+ok(like([rest, eff, rest, [56, 4, 50, 90], rest, [20, 4, 50, 90]]) === '', 'not much longer or shorter ones');
+ok(like([rest, eff, rest, [30, 4, 54, 90], rest, [30, 4, 50, 80]]) === '', 'not when Peloton asks for something else');
+ok(like([rest, eff, rest, [30, 5, 50, 90], rest, [30, 3, 50, 90]]) === '', 'only those at the zone it had');
+ok(like([rest, eff, rest, [30, 4, 50, 90], rest, [30, 4, 50, 90]], [0, 145]) === '3', 'the cool-down is not the main set');
+{ const m = made([rest, eff, rest, [30, 4, 50, 90]]); m.segs[2].b -= 4; m.segs[3].a -= 4;
+  ok(similar(m.segs, 1, 4, m.targets, null).join() === '3', 'a start some seconds before the cue still matches');
+  ok(similar(m.segs, 1, 4, [], null).length === 0, 'nothing without Peloton\'s targets'); }
 console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);

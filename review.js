@@ -2,7 +2,8 @@
 // zones over Peloton's resistance and cadence targets, to accept, edit and approve. designer.js shows and hides it.
 // A profile's seg is [start, end, zone, ...] in seconds of the video, end inclusive; here segments are {a, b, z} with b
 // exclusive, and times are shown from the pedalling start, as on the bike.
-import { tss, compare, cues, limits } from './checks.js?v=2026-12-27.1';
+import { tss, compare, cues, limits } from './checks.js?v=2026-12-27.2';
+import { similar } from './similar.js?v=2026-12-27.2';
 
 const $ = id => document.getElementById(id);
 const ZONES = [1, 2, 3, 3.5, 4, 5, 6, 7], STEP = 5, SHOWN = 60;
@@ -23,6 +24,9 @@ export function makeReview(page) {
   const { esc } = page;
   let list = null, show = 'todo', kind = '', limit = SHOWN, busy = false, note = null;
   let at = null, segs = [], sel = 0, undo = [];   // at: the open class {id, profile, item}; undo: earlier [segs, sel]
+  // offer: the same zone change for the ride's similar segments, {src, from, to, list, out} (list: their indexes; out: those left out); done: how many the
+  // last Accept changed, and its offer; skipped: "from>to:start" of every segment not to be offered again. Any other edit ends an offer.
+  let offer = null, done = null, skipped = new Set();
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const edited = () => !!at && !same(toSeg(segs), at.profile.seg);
   const leave = () => !edited() || confirm('Drop your unsaved changes to this class?');
@@ -55,7 +59,7 @@ export function makeReview(page) {
   });
   function set(id, profile) {
     at = { id, profile, item: page.item(id), rule: fromSeg(profile.ruleSeg || profile.seg) };
-    segs = fromSeg(profile.seg); undo = [];
+    segs = fromSeg(profile.seg); undo = []; offer = done = null; skipped = new Set();
     sel = Math.max(0, segs.findIndex(s => s.z >= 3));
   }
   function next(id) {   // the class after this one in the list as it was
@@ -76,10 +80,42 @@ export function makeReview(page) {
   function change(fn) {
     const before = [segs.map(s => ({ ...s })), sel];
     fn();
-    if (!same(before[0], segs)) undo.push(before);
+    if (!same(before[0], segs)) { undo.push(before); offer = done = null; }
     note = null; draw();
   }
-  const setZone = z => change(() => { segs[sel].z = z; });
+  const setZone = z => {
+    const from = offer?.src === sel ? offer.from : segs[sel].z;   // 5, then 6: still the change from what it was
+    if (z === segs[sel].z) return;
+    change(() => { segs[sel].z = z; });
+    const list = z === from ? [] : similar(segs, sel, from, at.profile.targets, at.profile.main || null).filter(i => !skipped.has(key(from, z, i)));
+    // Kept with nothing to offer too: it remembers what the zone was.
+    offer = { src: sel, from, to: z, list, out: new Set() }; draw();
+    // On a phone the bar takes the whole width: keep the zone buttons above it, to try another zone.
+    const bar = page.phone() && document.querySelector('.zmore'), under = bar ? document.querySelector('.zpick').getBoundingClientRect().bottom + 8 - bar.getBoundingClientRect().top : 0;
+    if (under > 0) scrollBy(0, under);
+  };
+  const key = (from, to, i) => `${from}>${to}:${segs[i].a}`;
+  const taking = o => o.list.filter(i => !o.out.has(i));
+  const withOffer = o => segs.map((s, i) => o.list.includes(i) && !o.out.has(i) ? { ...s, z: o.to } : s);
+  function accept() {
+    const o = offer, n = taking(o).length;
+    if (!n) return;
+    for (const i of o.out) skipped.add(key(o.from, o.to, i));
+    change(() => { segs = withOffer(o); });
+    done = { n, offer: o }; draw();
+  }
+  function skipOffer() {
+    for (const i of [offer.src, ...offer.list]) skipped.add(key(offer.from, offer.to, i));
+    offer = { ...offer, list: [], out: new Set() }; draw();
+  }
+  const leaveOut = i => { if (!offer.out.delete(i)) offer.out.add(i); draw(); };
+  /** One step back. Right after an Accept, its offer is there again, to leave some out or skip. */
+  function undoOne() {
+    const back = done && done.offer;
+    [segs, sel] = undo.pop(); offer = back || null; done = null;
+    if (back) for (const i of back.out) skipped.delete(key(back.from, back.to, i));
+    draw();
+  }
   /** Moves one end; the neighbor gives or takes the time. Neither gets shorter than 5 s (or than it already was). */
   const move = (end, by) => change(() => {
     const l = end === 'a' ? segs[sel - 1] : segs[sel], r = end === 'a' ? segs[sel] : segs[sel + 1];
@@ -98,9 +134,9 @@ export function makeReview(page) {
 
   // ---------- checks (checks.js) ----------
   /** Everything checked for the zones as they are now. */
-  const check = () => {
-    const p = at.profile, title = at.item.title, [t0, t1] = [segs[0].a, segs[segs.length - 1].b], main = p.main || null;
-    return { all: tss(segs, t0, t1), part: tss(segs, ...(main || [t0, t1])), main, cues: p.targets.length ? cues(segs, p.targets, main, title) : [], limits: limits(segs, main, title) };
+  const check = (list = segs) => {
+    const p = at.profile, title = at.item.title, [t0, t1] = [list[0].a, list[list.length - 1].b], main = p.main || null;
+    return { all: tss(list, t0, t1), part: tss(list, ...(main || [t0, t1])), main, cues: p.targets.length ? cues(list, p.targets, main, title) : [], limits: limits(list, main, title) };
   };
   const zone = z => `zone ${z}`, moved = c => `RxC ${c.pct > 0 ? 'up' : 'down'} ${Math.abs(c.pct)}%`;
   const SAYS = { against: c => `the zone goes the other way, ${c.from} to ${c.to}`, size: c => `the zone goes the right way, but ${c.from} to ${c.to} is not the size of the cue (one step under 20%, two from 20%)`, still: c => `the zone stays at ${c.from}`, ok: c => `${zone(c.from)} to ${c.to}` };
@@ -116,19 +152,37 @@ export function makeReview(page) {
       ${list ? `<ul class="zlim">${list}</ul>` : ''}`;
   }
 
+  /** The bar at the bottom: the offer, or what Accept just did. */
+  function offerBar(k) {
+    if (done) return `<div class="zmore" role="status"><p><b>Changed ${done.n} more</b> to zone ${done.offer.to}.</p><div class="zmbtns"><button type="button" class="btn" data-z="unaccept">Undo</button></div></div>`;
+    if (!offer?.list.length) return '';
+    const t0 = segs[0].a, n = taking(offer).length, after = check(withOffer(offer)), tss = x => x.all ? Math.round(x.all.tss) : '–';
+    const more = hard => Math.max(0, after.limits.filter(l => l.hard === hard).length - k.limits.filter(l => l.hard === hard).length), never = more(true), rare = more(false);
+    const limit = never ? `<span class="hard">adds ${plural(never, 'red limit', 'red limits')}</span>` : rare ? `adds ${plural(rare, 'amber limit', 'amber limits')}` : 'no new limits';
+    return `<div class="zmore" role="group" aria-label="The same change for similar segments"><p><b>${offer.list.length} more like this: ${offer.from} → ${offer.to}</b> <span class="small">${n ? `TSS ${tss(k)} → ${tss(after)}, ${limit}` : 'All left out'}</span></p>
+      <div class="zmtimes">${offer.list.map(i => `<button type="button" data-out="${i}" aria-pressed="${!offer.out.has(i)}" aria-label="Change the segment at ${mmss(segs[i].a - t0)}">${mmss(segs[i].a - t0)}</button>`).join('')}</div>
+      <div class="zmbtns"><button type="button" class="btn" data-z="no">Skip</button><button type="button" class="btn primary" data-z="yes"${n ? '' : ' disabled'}>${n === offer.list.length ? 'Accept' : `Accept ${n}`}</button></div></div>`;
+  }
+
   // ---------- drawing ----------
   function graph(W, k) {
     const x0 = 34, x1 = W - 6, t0 = segs[0].a, t1 = segs[segs.length - 1].b, H = page.phone() ? 160 : 210, band = H / 7, P = page.phone() ? 44 : 52;
     const X = t => x0 + (t - t0) / (t1 - t0) * (x1 - x0), f = n => n.toFixed(1);
     let g = '';
     for (let z = 1; z <= 7; z++) g += `<rect x="${x0}" y="${f(H + 14 - z * band)}" width="${f(x1 - x0)}" height="${f(band)}" class="${z % 2 ? 'zband' : 'znone'}"/><text x="${x0 - 6}" y="${f(H + 18 - (z - .5) * band)}" text-anchor="end">Z${z}</text>`;
-    const top = z => H + 14 - Math.min(z, 7) * band;
+    const top = z => H + 14 - Math.min(z, 7) * band, would = new Set(offer ? offer.list : []);
     const bar = (s, i) => {
       const w = X(s.b) - X(s.a), y = top(s.z);
       return `<rect class="zbar${i === sel ? ' on' : ''}" data-i="${i}" x="${f(X(s.a))}" y="${f(y)}" width="${f(Math.max(1, w - (w > 4 ? 1 : 0)))}" height="${f(H + 14 - y)}" style="fill:${color(s.z)}"/>` +
-        (w > 16 || i === sel ? `<text class="zn" x="${f(X((s.a + s.b) / 2))}" y="${f(y - 4)}" text-anchor="middle">${s.z}</text>` : '');
+        ((w > 16 || i === sel) && !would.has(i) ? `<text class="zn" x="${f(X((s.a + s.b) / 2))}" y="${f(y - 4)}" text-anchor="middle">${s.z}</text>` : '');
     };
     g += segs.map((s, i) => i === sel ? '' : bar(s, i)).join('') + bar(segs[sel], sel);   // the chosen one last: its outline on top
+    // The offer: each similar segment dashed at the zone it would get; one left out dashed as it is.
+    for (const i of would) {
+      const s = segs[i], out = offer.out.has(i), z = out ? s.z : offer.to, x = X(s.a), w = Math.max(3, X(s.b) - x), y = top(z);
+      g += `<rect class="zwould${out ? ' out' : ''}" x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(H + 14 - y)}"${out ? '' : ` style="fill:${color(z)}"`}/>` +
+        (w > 16 ? `<text class="zn" x="${f(x + w / 2)}" y="${f(Math.min(y, top(s.z)) - 4)}" text-anchor="middle">${z}</text>` : '');
+    }
     // Peloton's targets under it, on the same time axis: each a range, low to high.
     const s = segs[sel], T = at.profile.targets;
     const strip = (y, name, lo, hi) => {
@@ -175,7 +229,8 @@ export function makeReview(page) {
       <div class="znudges">${nudge('a', 'Starts', s.a, sel > 0)}${nudge('b', 'Ends', s.b, sel < segs.length - 1)}</div>
       <div class="dline"><button type="button" class="btn" data-z="split"${s.b - s.a < 2 * STEP ? ' disabled' : ''}>Split in two</button><button type="button" class="btn" data-z="join"${sel < segs.length - 1 ? '' : ' disabled'}>Join with next</button><button type="button" class="btn" data-z="undo"${undo.length ? '' : ' disabled'}>Undo</button></div>
       <div class="zfoot"><button type="button" class="btn" data-z="skip"${off}>Skip</button><button type="button" class="btn" data-z="save"${busy || !isEdited ? ' disabled' : ''}>Save draft</button>
-        <button type="button" class="btn primary" data-z="approve"${busy || (p.status === 'approved' && !isEdited) ? ' disabled' : ''}>${busy ? 'Working…' : isEdited ? 'Approve my version' : p.status === 'approved' ? 'Approved' : 'Accept draft'}</button></div>`;
+        <button type="button" class="btn primary" data-z="approve"${busy || (p.status === 'approved' && !isEdited) ? ' disabled' : ''}>${busy ? 'Working…' : isEdited ? 'Approve my version' : p.status === 'approved' ? 'Approved' : 'Accept draft'}</button></div>
+      ${busy ? '' : offerBar(k)}`;
   }
   function draw() {
     if ($('zoneView').hidden) return;
@@ -215,20 +270,27 @@ export function makeReview(page) {
       const y = (e.clientY - box.top) / box.height * svg.viewBox.baseVal.height, my = Number(svg.dataset.my), wide = 14 * svg.viewBox.baseVal.width / box.width;
       const near = Math.abs(y - my) > 14 ? null : check().cues.filter(c => c.kind !== 'ok').map(c => [Math.abs(c.t - t) / (t1 - t0) * (x1 - x0), c]).filter(c => c[0] <= wide).sort((p, q) => p[0] - q[0])[0];
       const pick = near ? near[1].t + 5 : t;   // a mark: the segment its cue starts
-      sel = clamp(segs.findIndex(s => pick < s.b), 0, segs.length - 1); if (pick >= t1) sel = segs.length - 1;
+      const i = pick >= t1 ? segs.length - 1 : clamp(segs.findIndex(s => pick < s.b), 0, segs.length - 1);
+      if (!near && offer?.list.includes(i)) return leaveOut(i);
+      sel = i;
       return draw();
     }
     const l = e.target.closest('[data-at]');
     if (l) { sel = Math.max(0, segs.findIndex(s => Number(l.dataset.at) < s.b)); return draw(); }
     const z = e.target.closest('[data-zone]');
     if (z) { setZone(Number(z.dataset.zone)); return again(`#zClass [data-zone="${z.dataset.zone}"]`); }
+    const o = e.target.closest('[data-out]');
+    if (o) { const y = o.parentElement.scrollTop; leaveOut(Number(o.dataset.out)); document.querySelector('.zmtimes').scrollTop = y; return again(`#zClass [data-out="${o.dataset.out}"]`); }
     const b = e.target.closest('[data-z]'); if (!b) return;
     const what = b.dataset.z;
     if (what === 'prev' || what === 'next') { sel = clamp(sel + (what === 'next' ? 1 : -1), 0, segs.length - 1); draw(); }
     else if (/^[ab][+-]$/.test(what)) move(what[0], what[1] === '+' ? STEP : -STEP);
     else if (what === 'split') split();
     else if (what === 'join') join();
-    else if (what === 'undo') { [segs, sel] = undo.pop(); draw(); }
+    else if (what === 'undo') undoOne();
+    else if (what === 'yes') { accept(); return again('#zClass [data-z="unaccept"]'); }
+    else if (what === 'no') { skipOffer(); return again(`#zClass [data-zone="${segs[sel].z}"]`); }
+    else if (what === 'unaccept') { undoOne(); return again('#zClass [data-z="yes"]'); }
     else if (what === 'save') return save(false);
     else if (what === 'approve') return save(true);
     else if (what === 'skip') { const n = next(at.id); if (n && leave()) open(n); return; }

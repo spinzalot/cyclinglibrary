@@ -167,7 +167,7 @@ const clickOpt = (page, f, label) => page.locator(`#filters .opt[data-f="${f}"]`
 // Every ?v= names the same release, so a browser never mixes an old file with a new one.
 const versions = ['index.html', 'app.js', 'designer.js', 'rides.js', 'review.js', 'power.js', 'power-graph.js', 'timer.html', 'timer.js'].flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/\?v=([\d.-]+\d)/g)].map((m) => m[1]));
 const pageVersion = /PAGE_VERSION = '([^']+)'/.exec(readFileSync(join(root, 'app.js'), 'utf8'))[1];
-ok(versions.length === 24 && versions.every((v) => v === pageVersion), `every ?v= is the page version (${pageVersion})`);
+ok(versions.length === 25 && versions.every((v) => v === pageVersion), `every ?v= is the page version (${pageVersion})`);
 /** 21m: small zone graphs and TSS in the lists, the TSS filter, the Show zones switch. */
 async function zoneListTests(browser, name, opts) {
   const ctx = await browser.newContext(opts), st = fakeWorker(ctx), phone = !!opts.hasTouch, errs = [], say = (c, m) => ok(c, `${name}: ${m}`);
@@ -761,6 +761,63 @@ async function reviewTests(browser, name, opts) {
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join('; ') : ''));
   await ctx.close();
 }
+/** 21n: a zone changed, and the same change offered for the ride's similar segments. */
+async function similarTests(browser, name, opts) {
+  const ctx = await browser.newContext(opts), st = fakeWorker(ctx), errs = [], say = (c, m) => ok(c, `${name}, more like this: ${m}`);
+  const [tab, hiit] = ZONED.map((i) => CAT.rows[i][0]);
+  st.reviewer = true;
+  // Efforts of 30 s at 7:00, 8:10, 9:20 and 10:30 (index 3, 5, 7, 9), then one of 56 s that is no match
+  st.zones.set(hiit, zoned([[300, 2, 30, 85], [90, 3, 40, 80], [30, 1, 25, 80], [30, 4, 50, 95], [40, 1, 25, 80], [30, 4, 50, 95], [40, 1, 25, 80], [34, 4, 51, 95], [36, 1, 25, 80], [30, 4, 50, 95], [40, 1, 25, 80], [56, 4, 50, 95], [984, 2, 32, 85], [60, 1, 25, 80]]));
+  st.zones.set(tab, zoned([[300, 2, 30, 85], ...Array.from({ length: 48 }, (_, i) => i % 2 ? [10, 1, 25, 80] : [20, 6, 60, 95]), [720, 1, 28, 80], [60, 1, 25, 80]]));
+  await ctx.addInitScript((t) => localStorage.setItem('rpzToken', t), TOKEN);
+  const p = await ctx.newPage(); p.setDefaultTimeout(5000); p.on('pageerror', (e) => errs.push(e.message)); p.on('dialog', (d) => d.accept());
+  const Z = (w) => p.locator(`#zClass [data-z="${w}"]`).click(), zone = (z) => p.locator(`[data-zone="${z}"]`).click(), bar = () => p.locator('.zmore').count(), said = () => p.textContent('.zmore');
+  const zones = async () => { await Z('save'); await p.waitForFunction(() => document.getElementById('zNote').textContent.includes('Draft saved')); return st.zoneSaves.at(-1).seg.filter((_, i) => i % 3 === 2).join(); };
+  const inView = (s) => p.locator(s).evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+  await p.goto(BASE); await p.waitForSelector('#work:not([hidden])'); await go(p, 'zones'); await p.waitForSelector('.zitem');
+  await p.locator(`.zitem[data-id="${hiit}"]`).click(); await p.waitForSelector('#zSvg');
+  await Z('next'); await Z('next');
+  say(await bar() === 0, 'nothing offered before a change');
+  await p.locator('.zpick').evaluate((e) => scrollBy(0, e.getBoundingClientRect().top - 100));   // room for the bar below
+  const y = (await p.locator('[data-zone="5"]').boundingBox()).y; await zone(5);
+  say((await said()).includes('3 more like this: 4 → 5') && (await p.locator('.zmtimes button').allTextContents()).join() === '8:10,9:20,10:30' && await p.locator('.zwould').count() === 3, 'the three like it, by time and dashed on the graph; not the 56 s one');
+  say(/TSS \d+ → \d+, no new limits/.test(await said()), 'TSS and limits, before accepting');
+  say(await inView('.zmore') && Math.abs((await p.locator('[data-zone="5"]').boundingBox()).y - y) < 1, 'the bar is on the screen, and the zone buttons stay where they were');
+  await p.screenshot({ path: join(shots, `zones-${name}-similar.png`) });
+  await p.locator('#zClass').screenshot({ path: join(shots, `zones-${name}-similar-card.png`) });
+  // The zone buttons at the very bottom of the screen: the bar still leaves them free
+  await zone(4); await p.locator('.zpick').evaluate((e) => scrollBy(0, e.getBoundingClientRect().bottom - innerHeight + 4)); await zone(5);
+  say(await p.evaluate(() => { const b = document.querySelector('.zmore').getBoundingClientRect(); return [...document.querySelectorAll('.zpick button')].every((x) => { const r = x.getBoundingClientRect(); return r.bottom <= b.top || r.right <= b.left; }); }), 'the bar never covers the zone buttons');
+  await zone(6); say((await said()).includes('3 more like this: 4 → 6'), 'another zone: still from what it was');
+  await zone(4); say(await bar() === 0, 'back to what it was: no offer');
+  await zone(5);
+  await p.locator('.zmtimes button').nth(1).click();
+  say((await p.textContent('[data-z="yes"]')) === 'Accept 2' && await p.locator('.zwould.out').count() === 1, 'a time tapped is left out');
+  await p.locator('#zGraph').evaluate((g) => g.scrollIntoView({ block: 'start' }));
+  const g = await p.locator('#zSvg').boundingBox(), hit = async (sec) => p.mouse.click(g.x + 34 + sec / 1800 * (g.width - 40), (await p.locator('#zSvg').boundingBox()).y + 60);
+  await hit(505); say((await p.textContent('[data-z="yes"]')) === 'Accept 1' && (await p.textContent('.zseg b')) === 'Segment 4 of 14', 'and on the graph, without leaving my segment');
+  await hit(505); await Z('yes');
+  say((await said()).includes('Changed 2 more to zone 5') && await p.locator('.zwould').count() === 0, 'accepted, and says so');
+  await p.locator('.zmore [data-z="unaccept"]').click();
+  say((await p.textContent('[data-z="yes"]')) === 'Accept 2', 'Undo: the offer is back as it was');
+  await p.locator('.zmtimes button').nth(1).click(); await Z('yes'); await Z('undo'); await Z('undo');
+  say(await bar() === 0 && (await p.getAttribute('[data-zone="4"]', 'aria-pressed')) === 'true' && !(await p.textContent('#zClass h2')).includes('Not saved'), 'the page\'s own Undo twice: theirs, then mine');
+  await zone(5); await Z('no'); say(await bar() === 0, 'Skip closes it');
+  await Z('next'); await Z('next'); await zone(5); say(await bar() === 0, 'and doesn\'t ask about those again');
+  await zone(6); say((await said()).includes('2 more like this: 4 → 6'), 'a different change is offered');
+  say(await zones() === '2,3,1,5,1,6,1,4,1,4,1,4,2,1', 'an offer left open changes nothing when saved');
+  for (let i = 0; i < 6; i++) await Z('next');
+  await zone(3.5); await Z('yes');
+  say(await zones() === '2,3,1,5,1,6,1,3.5,1,3.5,1,4,2,1', 'accepted changes are saved');
+  // A Tabata: many
+  await Z('skip'); await p.waitForFunction(() => document.querySelector('#zClass h2').textContent.includes('Tabata'));
+  await zone(5);
+  say((await said()).includes('23 more') && await inView('.zmore') && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '23 in a Tabata, the bar still fits');
+  say(await p.$$eval('.zmore button', (b) => b.every((x) => x.getBoundingClientRect().height >= 40 && x.getBoundingClientRect().width >= 40)), 'every button is big enough for a finger');
+  await p.screenshot({ path: join(shots, `zones-${name}-similar-tabata.png`) });
+  say(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join('; ') : ''));
+  await ctx.close();
+}
 
 const browser = await chromium.launch();
 const PART = process.argv[2];
@@ -1222,7 +1279,8 @@ try {
     await Promise.all([powerTests(browser, 'computer', { viewport: { width: 1400, height: 900 } }), powerTests(browser, 'iPhone 13', devices['iPhone 13']), powerTests(browser, 'iPhone SE', devices['iPhone SE'])]);
   }
   if (!PART || PART === 'review') await Promise.all([reviewTests(browser, 'computer', { viewport: { width: 1400, height: 900 } }),
-    reviewTests(browser, 'iPhone 13', devices['iPhone 13']), reviewTests(browser, 'iPhone SE', devices['iPhone SE'])]);
+    reviewTests(browser, 'iPhone 13', devices['iPhone 13']), reviewTests(browser, 'iPhone SE', devices['iPhone SE']),
+    similarTests(browser, 'computer', { viewport: { width: 1400, height: 900 } }), similarTests(browser, 'iPhone 13', devices['iPhone 13']), similarTests(browser, 'iPhone SE', devices['iPhone SE'])]);
 } finally {
   await browser.close();
   server.close();

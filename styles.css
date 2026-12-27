@@ -368,6 +368,17 @@ a.mark { background: var(--accent-soft); border-color: var(--accent); color: var
 .znudge span { min-width: 46px; color: var(--muted); }
 .znudge b { min-width: 50px; text-align: center; }
 #zClass .btn { min-height: 44px; }
+/* "3 more like this": stays at the bottom of the screen, takes its own room at the card's end, so nothing above it moves. On a computer at the right, beside the zone buttons */
+.zwould { fill-opacity: .55; stroke: var(--strong); stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }
+.zwould.out { fill: none; stroke: #9aa0a8; }
+.zmore { position: sticky; bottom: 8px; z-index: 2; display: grid; gap: 8px; justify-self: end; margin-left: auto; width: 316px; max-width: 100%; padding: 10px 12px; border: 2px solid var(--accent); border-radius: 10px; background: var(--surface); box-shadow: 0 2px 14px rgba(0,0,0,.18); }
+.zmore p { margin: 0; }
+.zmore .hard { color: var(--bad); font-weight: 600; }
+.zmtimes { display: flex; flex-wrap: wrap; gap: 6px; max-height: 92px; overflow-y: auto; }
+.zmtimes button { min-width: 54px; min-height: 40px; padding: 0 8px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-soft); color: var(--accent-dark); font-weight: 600; }
+.zmtimes button[aria-pressed="false"] { border-color: var(--line); background: none; color: var(--muted); font-weight: 400; text-decoration: line-through; }
+.zmbtns { display: flex; gap: 8px; }
+.zmbtns .btn { flex: 1; }
 .zfoot { display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
 
 /* the iPhone set-up tour (tour.js): each page has a drawn phone screen, the thing to tap ringed */
@@ -472,6 +483,7 @@ a.mark { background: var(--accent-soft); border-color: var(--accent); color: var
   #zKind { font-size: 16px; }
   #zoneView.picked { margin-top: -14px; }
   .zfoot .btn { flex: 1 1 auto; padding: 8px 6px; }
+  .zmore { width: 100%; }
 }
 @media (max-width: 360px) {   /* iPhone SE: the score beside three buttons */
   .zpick { grid-template-columns: repeat(4, minmax(0, 1fr)); }

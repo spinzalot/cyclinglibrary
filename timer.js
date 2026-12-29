@@ -2,10 +2,10 @@
 // opens in the middle of a class without the class library's download. #at=<seconds> starts it that far into the class, as
 // sourdoughrides.com's timer does; the Library Timer bookmark (tools/timer-sync.js) opens it that way.
 // Times count from the start of pedalling: 0 is when the class countdown ends.
-import * as auth from './auth.js?v=2026-12-29.1';
-import { IPHONE } from './tour.js?v=2026-12-29.1';
-import { TIMER_SYNC } from './timer-bookmark.js?v=2026-12-29.1';
-import { COLORS, fromSeg, fullGraph, phoneGraph } from './zone-graph.js?v=2026-12-29.1';
+import * as auth from './auth.js?v=2026-12-29.2';
+import { IPHONE } from './tour.js?v=2026-12-29.2';
+import { TIMER_SYNC } from './timer-bookmark.js?v=2026-12-29.2';
+import { COLORS, fromSeg, fullGraph, phoneGraph } from './zone-graph.js?v=2026-12-29.2';
 /** Spin-ups: the seconds Peloton gives no zone in its own (Power Zone, Christian Vande Velde). */
 const zoneName = s => s.spin ? 'Spin up' : 'Zone ' + s.z;
 

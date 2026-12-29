@@ -83,9 +83,19 @@ function fitting(all, segs, X, Y, right) {
 
 /** Seconds in each zone; 3.5 counts in zone 3, as a Sweet Spot does on his graphs. */
 export const inZones = segs => segs.reduce((o, s) => { o[base(s.z)] = (o[base(s.z)] || 0) + s.b - s.a; return o; }, {});
-/** TSS the way his graphs count it: each zone's time at one intensity. */
-const IF = { 1: .55, 2: .725, 3: .9, 4: 1, 5: 1.25, 6: 1.425, 7: 1.75 };
-export const graphTss = segs => Math.floor(Object.entries(inZones(segs)).reduce((t, [z, s]) => t + s * IF[z] ** 2.5, 0) / 36 + 1e-9);
+/** Target power as a fraction of FTP: mid-zone on the power graph; zone 1 and spin-ups at 50%, about what riders recover at. A half zone is the line above its zone. */
+const TARGET = [0, .5, .65, .825, .975, 1.125, 1.35, 1.6], LINE = [0, .55, .75, .9, 1.05, 1.2, 1.5];
+/**
+ * A class's TSS by Coggan's formula, as rideStats() (power-graph.js) counts a rider's: hours x (NP / FTP)^2 x 100, NP from the 30 s rolling average
+ * of the target. The same as sourdoughrides.com's, and as graphTss() in rpz-worker's scripts/lib/zone-graphs.mjs: change all three together.
+ */
+export function graphTss(segs) {
+  const w = segs.flatMap(s => Array(s.b - s.a).fill(s.z % 1 && s.z > 1 && s.z < 7 ? LINE[base(s.z)] : TARGET[base(s.z)]));
+  if (w.length < 30) return 0;
+  let roll = 0, sum4 = 0;
+  w.forEach((v, i) => { roll += v; if (i >= 30) roll -= w[i - 30]; if (i >= 29) sum4 += (roll / 30) ** 4; });
+  return Math.round(w.length / 36 * Math.sqrt(sum4 / (w.length - 29)));
+}
 
 /**
  * The full graph, 1120 x 540. c: { title, who, dur, warm, cool, segs } (seconds; who = "Instructor · Sun 01 Jun 2025").

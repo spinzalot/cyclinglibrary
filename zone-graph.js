@@ -83,14 +83,14 @@ function fitting(all, segs, X, Y, right) {
 
 /** Seconds in each zone; 3.5 counts in zone 3, as a Sweet Spot does on his graphs. */
 export const inZones = segs => segs.reduce((o, s) => { o[base(s.z)] = (o[base(s.z)] || 0) + s.b - s.a; return o; }, {});
-/** Target power as a fraction of FTP: mid-zone on the power graph, but zone 1 at 45%, where Peloton's auto-resistance holds it, and spin-ups a flat 65%. A half zone is the line above its zone. */
+/** Target power as a fraction of FTP: mid-zone on the power graph, but zone 1 at 45%, where Peloton's auto-resistance holds it, and spin-ups a flat 65% (not from 0:00: that is warm-up). A half zone is the line above its zone. */
 const TARGET = [0, .45, .65, .825, .975, 1.125, 1.35, 1.6], LINE = [0, .55, .75, .9, 1.05, 1.2, 1.5];
 /**
  * A class's TSS by Coggan's formula, as rideStats() (power-graph.js) counts a rider's: hours x (NP / FTP)^2 x 100, NP from the 30 s rolling average
  * of the target. The same as sourdoughrides.com's, and as graphTss() in rpz-worker's scripts/lib/zone-graphs.mjs: change all three together.
  */
 export function graphTss(segs) {
-  const w = segs.flatMap(s => Array(s.b - s.a).fill(s.spin ? .65 : s.z % 1 && s.z > 1 && s.z < 7 ? LINE[base(s.z)] : TARGET[base(s.z)]));
+  const w = segs.flatMap(s => Array(s.b - s.a).fill(s.spin && s.a ? .65 : s.z % 1 && s.z > 1 && s.z < 7 ? LINE[base(s.z)] : TARGET[base(s.z)]));
   if (w.length < 30) return 0;
   let roll = 0, sum4 = 0;
   w.forEach((v, i) => { roll += v; if (i >= 30) roll -= w[i - 30]; if (i >= 29) sum4 += (roll / 30) ** 4; });

@@ -40,7 +40,8 @@ console.log('The graph');
   const pz = fromSeg([62, 179, 2, 210, 659, 4], 60);
   ok(JSON.stringify(pz) === JSON.stringify([{ a: 0, b: 2, z: 1, spin: true }, { a: 2, b: 120, z: 2 }, { a: 120, b: 150, z: 1, spin: true }, { a: 150, b: 600, z: 4 }]),
     'seconds without a zone (Peloton’s own zones) become spin-ups, from the start of pedalling');
-  ok(graphTss(pz) === graphTss(fromSeg([60, 209, 2, 210, 659, 4], 60)), 'a spin-up counts as mid zone 2 for TSS');
+  ok(graphTss(pz) === graphTss(fromSeg([60, 61, 1, 62, 209, 2, 210, 659, 4], 60)) &&
+    graphTss(fromSeg([600, 1259, 4], 0)) === graphTss(fromSeg([0, 599, 1, 600, 1259, 4], 0)), 'a spin-up counts as mid zone 2 for TSS, but from 0:00 as zone 1');
   const pzAll = fullGraph({ title: 'PZ', who: 'x', dur: 600, warm: null, cool: null, segs: pz });
   ok(!/NaN|undefined/.test(pzAll) && (pzAll.match(/>–</g) || []).length === 3, 'no warm-up or cool-down known: the header says – for all three');
 }

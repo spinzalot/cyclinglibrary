@@ -31,16 +31,16 @@ console.log('The graph');
   const all = fullGraph(ride), tidy = fullGraph(ride, { tidy: true });
   ok(all.includes('A &amp; &lt;b&gt;') && !all.includes('<b>') && !/NaN|undefined/.test(all + phoneGraph(ride)), 'names are escaped, nothing is NaN');
   ok(all.includes('>:08<') && all.match(/font-weight="700"/g).length === 8 && tidy.length <= all.length, 'every time is written; tidy never writes more');
-  ok(String([1, 2, 3, 3.5, 4, 5, 6, 7].map(z => graphTss([{ a: 0, b: 3600, z }]))) === '25,42,68,81,95,127,182,256', 'an hour in each zone: 100 x (target / FTP) squared');
-  const back = (...v) => { let t = 0; return v.map(([z, n]) => ({ z, a: t, b: t += n })); }, five = Array(5).fill([[5, 240], [1, 180]]).flat().slice(0, 9);
-  const denis = back([1, 480], [3, 60], [4, 60], [5, 60], [1, 60], ...five, [1, 60]);
+  ok(String([1, 2, 3, 3.5, 4, 5, 6, 7].map(z => graphTss([{ a: 0, b: 3600, z }]))) === '20,42,68,81,95,127,182,256', 'an hour in each zone: 100 x (target / FTP) squared');
+  const back = (...v) => { let t = 0; return v.map(([z, n, spin]) => ({ z, spin, a: t, b: t += n })); }, five = Array(5).fill([[5, 240], [1, 180]]).flat().slice(0, 9);
+  const denis = back([1, 180], [1, 210, true], [1, 90], [3, 60], [4, 60], [5, 60], [1, 60], ...five, [1, 60]);
   ok(graphTss(denis) === 66 && graphTss([{ a: 0, b: 29, z: 7 }]) === 0, 'Denis, Oct 17 2026: 66, as on sourdoughrides.com; nothing under 30 s');
-  const mid = [0, .5, .65, .825, .975, 1.125, 1.35, 1.6];
-  ok(rideStats(denis.flatMap(s => Array(s.b - s.a).fill(mid[s.z] * 137)), 137).tss === 66, 'a rider on every target gets the TSS of the class');
+  const mid = [0, .45, .65, .825, .975, 1.125, 1.35, 1.6];
+  ok(rideStats(denis.flatMap(s => Array(s.b - s.a).fill((s.spin ? .65 : mid[s.z]) * 137)), 137).tss === 66, 'a rider on every target gets the TSS of the class');
   const pz = fromSeg([62, 179, 2, 210, 659, 4], 60);
   ok(JSON.stringify(pz) === JSON.stringify([{ a: 0, b: 2, z: 1, spin: true }, { a: 2, b: 120, z: 2 }, { a: 120, b: 150, z: 1, spin: true }, { a: 150, b: 600, z: 4 }]),
     'seconds without a zone (Peloton’s own zones) become spin-ups, from the start of pedalling');
-  ok(graphTss(pz) === graphTss(fromSeg([60, 61, 1, 62, 179, 2, 180, 209, 1, 210, 659, 4], 60)), 'a spin-up counts as zone 1 for TSS');
+  ok(graphTss(pz) === graphTss(fromSeg([60, 209, 2, 210, 659, 4], 60)), 'a spin-up counts as mid zone 2 for TSS');
   const pzAll = fullGraph({ title: 'PZ', who: 'x', dur: 600, warm: null, cool: null, segs: pz });
   ok(!/NaN|undefined/.test(pzAll) && (pzAll.match(/>–</g) || []).length === 3, 'no warm-up or cool-down known: the header says – for all three');
 }

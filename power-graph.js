@@ -1,7 +1,7 @@
 // A rider's own power, cadence and heart rate over a class's zone graph, as SVG (FEATURES 21g; rpz-worker docs/library/LIBRARY.md
 // section 14). The beta's Graph (redditpz index.html drawPower, drawStrips), drawn over our own graph (zone-graph.js) instead of a
 // picture: the power line over the zones, heart rate and cadence in strips below, on the same time axis. Pure: no page, no network.
-import { fullGraph, graphTss, phoneGraph } from './zone-graph.js?v=2026-12-27.2';
+import { fullGraph, graphTss, phoneGraph } from './zone-graph.js?v=2026-12-29.1';
 
 // Zones as % of FTP: Z1 to 55, Z2 to 75, Z3 to 90, Z4 to 105, Z5 to 120, Z6 to 150. Z7 has no top: its band runs to 170, so a line in
 // the middle of it is at 160%, about where Peloton's auto-resistance holds a Z7 effort. Harder efforts flatten at the top.

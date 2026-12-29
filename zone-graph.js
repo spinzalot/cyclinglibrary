@@ -1,6 +1,6 @@
 // A class's zone graph as SVG (FEATURES 21l; rpz-worker docs/library/TIMER.md), drawn from our own zones in the look of
 // sourdoughrides.com's public class graphs. Written from what those pictures show; none of his code is here.
-// segs: [{ a, b, z, spin }], seconds from the start of pedalling, b exclusive, no gaps. z may be a half zone (3.5): its line
+// segs: [{ a, b, z, spin }], seconds from the start of pedalling, b exclusive, no gaps (fromSeg() makes Peloton's gaps spin-ups). z may be a half zone (3.5): its line
 // sits between the two zones. Pure: no page, no network, so the tests can use it as it is.
 export const COLORS = { 1: '#8482FB', 2: '#32BBFF', 3: '#0ADAA6', 4: '#A6DA0D', 5: '#FFC61C', 6: '#E67C33', 7: '#E54455' };
 const DARK = '#1e293b', GRAY = '#64748b', PALE = '#94a3b8', FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif";
@@ -9,13 +9,20 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 /** 0:45 is ":45" and 3:05 "3:05", as on his graphs. */
 export const span = s => `${s >= 60 ? Math.floor(s / 60) : ''}:${String(s % 60).padStart(2, '0')}`;
 const base = z => Math.min(7, Math.max(1, Math.floor(z)));
+const part = s => s == null ? '–' : span(s);   // warm-up and cool-down: unknown for Peloton's own zones
 
-/** seg ([start, end, zone, ...], seconds of the video, end inclusive) to segs; neighbors in the same zone become one. */
+/** seg ([start, end, zone, ...], seconds of the video, end inclusive) to segs; neighbors in the same zone become one. Seconds without a zone (Peloton's
+ *  own zones leave them between segments) are spin-ups: zone 1 for TSS, drawn along its top, as on sourdoughrides.com's graphs. */
 export function fromSeg(seg, ped) {
   const out = [];
+  let at = 0;
   for (let i = 0; i < seg.length; i += 3) {
-    const s = { a: seg[i] - ped, b: seg[i + 1] + 1 - ped, z: seg[i + 2] }, last = out[out.length - 1];
-    if (last && last.z === s.z) last.b = s.b; else out.push(s);
+    const s = { a: Math.max(at, seg[i] - ped), b: seg[i + 1] + 1 - ped, z: seg[i + 2] };
+    if (s.a > at) out.push({ a: at, b: s.a, z: 1, spin: true });
+    if (s.b <= s.a) continue;
+    const last = out[out.length - 1];
+    if (last && !last.spin && last.z === s.z) last.b = s.b; else out.push(s);
+    at = s.b;
   }
   return out;
 }
@@ -102,7 +109,7 @@ export function fullGraph(c, { tidy = false, at = null } = {}) {
   const stat = (x, name, v, size) => text(x, 48, size ? 10 : 11, 500, PALE, name, ' letter-spacing=".5"') + text(x, 68, size || 14, size ? 700 : 600, DARK, v);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="540" viewBox="0 0 1120 540" font-family="${FONT}"><path fill="#fff" d="M0 0h1120v540H0z"/>` +
     text(32, 50, 22, 600, DARK, esc(c.title)) + text(32, 74, 14, 400, GRAY, esc(c.who)) +
-    stat(732, 'WARM UP', span(c.warm)) + stat(822, 'MAIN SET', span(c.dur - c.warm - c.cool)) + stat(912, 'COOL DOWN', span(c.cool)) + stat(1022, 'TSS', graphTss(c.segs), 20) +
+    stat(732, 'WARM UP', part(c.warm)) + stat(822, 'MAIN SET', c.warm == null || c.cool == null ? '–' : span(c.dur - c.warm - c.cool)) + stat(912, 'COOL DOWN', part(c.cool)) + stat(1022, 'TSS', graphTss(c.segs), 20) +
     `<g transform="translate(20 88)" text-anchor="middle">${g}</g></svg>`;
 }
 

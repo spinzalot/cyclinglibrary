@@ -2,10 +2,12 @@
 // opens in the middle of a class without the class library's download. #at=<seconds> starts it that far into the class, as
 // sourdoughrides.com's timer does; the Library Timer bookmark (tools/timer-sync.js) opens it that way.
 // Times count from the start of pedalling: 0 is when the class countdown ends.
-import * as auth from './auth.js?v=2026-12-27.2';
-import { IPHONE } from './tour.js?v=2026-12-27.2';
-import { TIMER_SYNC } from './timer-bookmark.js?v=2026-12-27.2';
-import { COLORS, fromSeg, fullGraph, phoneGraph } from './zone-graph.js?v=2026-12-27.2';
+import * as auth from './auth.js?v=2026-12-29.1';
+import { IPHONE } from './tour.js?v=2026-12-29.1';
+import { TIMER_SYNC } from './timer-bookmark.js?v=2026-12-29.1';
+import { COLORS, fromSeg, fullGraph, phoneGraph } from './zone-graph.js?v=2026-12-29.1';
+/** Spin-ups: the seconds Peloton gives no zone in its own (Power Zone, Christian Vande Velde). */
+const zoneName = s => s.spin ? 'Spin up' : 'Zone ' + s.z;
 
 // The Library Timer Shortcut's iCloud link (tools/timer-sync-shortcut.txt is its code). Each re-share makes a new one. Empty = not offered.
 const ANDROID = !IPHONE && /Android/i.test(navigator.userAgent);
@@ -61,13 +63,13 @@ function draw(force) {
   const t = Math.floor(Math.max(0, Math.min(ride.dur, now()))), over = t >= ride.dur, sig = t + '|' + clock.on;
   if (sig === shown && !force) return;
   shown = sig;
-  const i = over ? ride.segs.length - 1 : ride.segs.findIndex(s => t < s.b), s = ride.segs[i], left = s.b - t, next = ride.segs.slice(i + 1, i + 4);
+  const found = ride.segs.findIndex(s => t < s.b), i = over || found < 0 ? ride.segs.length - 1 : found, s = ride.segs[i], left = Math.max(0, s.b - t), next = ride.segs.slice(i + 1, i + 4);
   $('rHint').textContent = over ? 'Class done. Well ridden!' : clock.on ? '' : t ? 'Paused.' : 'Press Start when the class countdown reaches 0.';
   $('rHint').hidden = clock.on;
   $('rNow').style.cssText = `background:${colorOf(s.z)};color:${inkOn(s.z)}`;
   $('rNow').classList.toggle('soon', clock.on && left <= 5 && next.length > 0);
-  $('rZone').textContent = 'Zone ' + s.z; $('rOf').textContent = `for ${mmss(s.b - s.a)}`; $('rLeft').textContent = mmss(left);
-  $('rNext').innerHTML = next.map((n, k) => `<li><i style="background:${colorOf(n.z)}"></i>${k ? '' : 'Next: '}Zone ${n.z}<b class="num">${mmss(n.b - n.a)}</b></li>`).join('') || '<li>Then the class is done</li>';
+  $('rZone').textContent = zoneName(s); $('rOf').textContent = `for ${mmss(s.b - s.a)}`; $('rLeft').textContent = mmss(left);
+  $('rNext').innerHTML = next.map((n, k) => `<li><i style="background:${colorOf(n.z)}"></i>${k ? '' : 'Next: '}${zoneName(n)}<b class="num">${mmss(n.b - n.a)}</b></li>`).join('') || '<li>Then the class is done</li>';
   $('rGo').textContent = clock.on ? 'Pause' : t && !over ? 'Go on' : 'Start'; $('rGo').disabled = over;
   $('rAgain').hidden = clock.on || !t;
   $('rDone').textContent = mmss(t) + ' done'; $('rToGo').textContent = mmss(ride.dur - t) + ' left';
@@ -75,7 +77,7 @@ function draw(force) {
   $('rClose').innerHTML = phoneGraph(ride, { W, from, to: Math.min(ride.dur, from + CLOSE), at: t });
   $('rWhole').hidden = ride.dur <= CLOSE;
   $('rWhole').innerHTML = $('rTimer').clientWidth >= 640 ? fullGraph(ride, { tidy: true, at: t }) : phoneGraph(ride, { W, at: t });
-  if (clock.on && said !== i) { said = i; $('rSay').textContent = `Zone ${s.z} for ${s.b - s.a} seconds`; }
+  if (clock.on && said !== i) { said = i; $('rSay').textContent = `${zoneName(s)} for ${s.b - s.a} seconds`; }
 }
 
 // ---------- the class ----------

@@ -1,23 +1,23 @@
 // The Cycling Library browser (rpz-worker docs/library/LIBRARY.md, FEATURES 21b). Signs in, gets the catalog
 // (auth.js keeps it in Cache Storage under its ETag), unpacks it into one array per field, then filters, counts and
 // draws in the browser: nothing is sent to the Worker while browsing.
-import * as auth from './auth.js?v=2026-12-27.2';
-import { makeDesigner } from './designer.js?v=2026-12-27.2';
-import { makePower } from './power.js?v=2026-12-27.2';
-import { makeProgress } from './progress.js?v=2026-12-27.2';
-import { makeReview } from './review.js?v=2026-12-27.2';
-import { makeRides, takeSync } from './rides.js?v=2026-12-27.2';
-import { miniGraph } from './zone-graph.js?v=2026-12-27.2';
+import * as auth from './auth.js?v=2026-12-29.1';
+import { makeDesigner } from './designer.js?v=2026-12-29.1';
+import { makePower } from './power.js?v=2026-12-29.1';
+import { makeProgress } from './progress.js?v=2026-12-29.1';
+import { makeReview } from './review.js?v=2026-12-29.1';
+import { makeRides, takeSync } from './rides.js?v=2026-12-29.1';
+import { miniGraph } from './zone-graph.js?v=2026-12-29.1';
 
 takeSync();   // a Library Sync hand-off in the address, before anything else reads it
 
-export const PAGE_VERSION = '2026-12-27.2';   // change with every ?v= (index.html, the imports here, in designer.js, rides.js, power.js and power-graph.js)
+export const PAGE_VERSION = '2026-12-29.1';   // change with every ?v= (index.html, the imports here, in designer.js, rides.js, power.js and power-graph.js)
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = n => n.toLocaleString('en-US');
 const PHONE = matchMedia('(max-width: 820px)');
 const PELOTON = id => 'https://members.onepeloton.com/classes/cycling?modal=classDetailsModal&classId=' + encodeURIComponent(id);
-/** The class's timer: ours when it has PZified zones, sourdoughrides.com's when Peloton gives its zones (Power Zone, Christian Vande
+/** The class's timer: ours when it has zones here (PZified, or Peloton's own for Power Zone and Christian's), sourdoughrides.com's when Peloton gives its zones but we don't have them (Power Zone, Christian Vande
  *  Velde) and his site has the class; '' when it has none. */
 const timerOf = i => D.zoned[i] === 1 || D.zoned[i] === 2 ? 'timer.html?class=' + D.id[i] : D.zoned[i] === 3 ? `https://sourdoughrides.com/ride/${encodeURIComponent(D.id[i])}/timer` : '';
 // Search folds case and accents, so "fur" finds "für".
@@ -26,7 +26,7 @@ const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase
 // ---------------- the catalog, unpacked ----------------
 // D.n classes, newest first (the loader's order). Columns: id, title, key (folded title), ins (index into D.ins),
 // aired (epoch s), min (rounded minutes), types (array of indexes into D.types), rpz (index into D.rpz), lang,
-// diff (NaN when unknown), purged, zoned (1 = our draft zones, 2 = ours, approved, 3 = on sourdoughrides.com), tss (-1 = none). Lengths are indexes into D.lens.
+// diff (NaN when unknown), purged, zoned (1 = our draft zones, 2 = ours, approved or Peloton's own, 3 = only on sourdoughrides.com), tss (-1 = none). Lengths are indexes into D.lens.
 let D = null;
 const RPZ_ORDER = ['PZ', 'PZE', 'PZMax', 'PZR', 'FTP'];
 const RPZ_NAME = { PZ: 'Power Zone', PZE: 'PZ Endurance', PZMax: 'PZ Max', PZR: 'PZ Recovery', FTP: 'FTP test', '': 'Not PZ' };

@@ -12,13 +12,15 @@ let passes = 0, failures = 0;
 const ok = (c, m) => { c ? passes++ : failures++; console.log(`  ${c ? '✓' : '✗ FAILED:'} ${m}`); };
 
 const LIVE = 'https://spinzalot.github.io/cyclinglibrary/', WORKER = 'https://rpz-worker.spinzalot88.workers.dev';
-const A = 'a'.repeat(32), P = 'b'.repeat(32), N = 'c'.repeat(32), T0 = new Date('2026-12-24T18:00:00Z').getTime();
+const A = 'a'.repeat(32), P = 'b'.repeat(32), N = 'c'.repeat(32), G = 'e'.repeat(32), T0 = new Date('2026-12-24T18:00:00Z').getTime();
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'), TOKEN = 'rpz1.' + b64({ r: 'rider-1', n: 'Rider', e: T0 / 1000 + 86400 }) + '.sig';
 // Made up: 10 minutes. Pedalling starts at 60 s of the video. 0:00 Z2, 3:00 Z6 for 8 s, 3:08 Z1, 4:00 Z3.5, 6:00 Z5, 7:00 Z7 for 20 s, 7:20 Z1.
 const SEG = [60, 239, 2, 240, 247, 6, 248, 299, 1, 300, 419, 3.5, 420, 479, 5, 480, 499, 7, 500, 659, 1];
 const cls = (id, title) => ({ id, title, instructor: 'Zoë <b>Rider</b>', aired: 1750000000, dur: 600 });
 const ANSWERS = { [A]: { ok: true, class: cls(A, '10 min HIIT & Hills Ride'), zones: { seg: SEG, ped: 60, draft: true, warm: 180, cool: 60 }, elsewhere: false },
-  [P]: { ok: true, class: cls(P, '10 min Power Zone Ride'), zones: null, elsewhere: true }, [N]: { ok: true, class: cls(N, '10 min Pop Ride'), zones: null, elsewhere: false } };
+  [P]: { ok: true, class: cls(P, '10 min Power Zone Ride'), zones: null, elsewhere: true },
+  // Peloton's own zones (copied from the Planner): a spin-up at 2:00-2:30 with no zone, no warm-up or cool-down known.
+  [G]: { ok: true, class: cls(G, '10 min Power Zone Ride'), zones: { seg: [60, 179, 2, 210, 659, 4], ped: 60, draft: false, warm: null, cool: null }, elsewhere: false }, [N]: { ok: true, class: cls(N, '10 min Pop Ride'), zones: null, elsewhere: false } };
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
 console.log('The graph');
@@ -29,6 +31,12 @@ console.log('The graph');
   ok(all.includes('A &amp; &lt;b&gt;') && !all.includes('<b>') && !/NaN|undefined/.test(all + phoneGraph(ride)), 'names are escaped, nothing is NaN');
   ok(all.includes('>:08<') && all.match(/font-weight="700"/g).length === 8 && tidy.length <= all.length, 'every time is written; tidy never writes more');
   ok(graphTss([{ a: 0, b: 3600, z: 4 }]) === 100, 'an hour in zone 4 is TSS 100');
+  const pz = fromSeg([62, 179, 2, 210, 659, 4], 60);
+  ok(JSON.stringify(pz) === JSON.stringify([{ a: 0, b: 2, z: 1, spin: true }, { a: 2, b: 120, z: 2 }, { a: 120, b: 150, z: 1, spin: true }, { a: 150, b: 600, z: 4 }]),
+    'seconds without a zone (Peloton’s own zones) become spin-ups, from the start of pedalling');
+  ok(graphTss(pz) === graphTss(fromSeg([60, 61, 1, 62, 179, 2, 180, 209, 1, 210, 659, 4], 60)), 'a spin-up counts as zone 1 for TSS');
+  const pzAll = fullGraph({ title: 'PZ', who: 'x', dur: 600, warm: null, cool: null, segs: pz });
+  ok(!/NaN|undefined/.test(pzAll) && (pzAll.match(/>–</g) || []).length === 3, 'no warm-up or cool-down known: the header says – for all three');
 }
 
 const browser = await chromium.launch();
@@ -103,6 +111,9 @@ try {
   }
   await page.goto('about:blank'); await page.goto(LIVE + `timer.html?class=${P}#at=100`); await page.waitForURL('https://sourdoughrides.com/**');
   ok(/^https:\/\/sourdoughrides\.com\/ride\/b{32}\/timer#at=10[1-3]$/.test(page.url()), 'a Power Zone class goes on to sourdoughrides.com at the same second');
+  await page.goto('about:blank'); await page.goto(LIVE + `timer.html?class=${G}#at=125`); await ready(page);
+  r = await read(page);
+  ok(r.zone === 'Spin up' && r.next === 'Next: Zone 47:30' && page.url().endsWith('?class=' + G), `a Power Zone class with Peloton’s zones stays here; a spin-up is named (${r.zone}, ${r.next})`);
   await page.goto(LIVE + `timer.html?class=${N}`); await page.waitForFunction(() => /no zones yet/.test(document.getElementById('rMsg').textContent));
   ok(await page.isHidden('#rTimer') && await page.isVisible('#rClass'), 'a class without zones says there is no timer');
   await page.goto(LIVE + 'timer.html?class=' + 'd'.repeat(32)); await page.waitForFunction(() => /isn’t in the library/.test(document.getElementById('rMsg').textContent));

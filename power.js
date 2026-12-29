@@ -1,8 +1,8 @@
 // Saved power (FEATURES 21g; rpz-worker docs/library/LIBRARY.md section 14): which of my last 5 rides are saved, the ⚡ Graph button on
 // their classes, and the popup that draws one over the class's zones (power-graph.js), with the beta's switches. The switches, FTP and
 // max heart rate use the beta's own localStorage keys (same site), so what a rider set there holds here too.
-import { fromSeg } from './zone-graph.js?v=2026-12-27.2';
-import { rideGraph } from './power-graph.js?v=2026-12-27.2';
+import { fromSeg } from './zone-graph.js?v=2026-12-29.1';
+import { rideGraph } from './power-graph.js?v=2026-12-29.1';
 
 const $ = id => document.getElementById(id);
 const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
